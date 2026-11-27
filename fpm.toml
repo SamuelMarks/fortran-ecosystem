@@ -1,0 +1,19 @@
+name = "fortran-serde"
+version = "0.1.0"
+license = "Apache-2.0 OR MIT"
+author = "Samuel Marks"
+maintainer = "Samuel Marks"
+copyright = "Copyright (c) 2026 Samuel Marks"
+description = "Production 12-standard FORTRAN I through Fortran 2023 JSON, Struct/Class/Record, Enum, and 5-dialect SQL Serde over cdd-c and c-orm."
+categories = ["serialization", "json", "sql", "orm", "openapi", "ffi"]
+keywords = ["fortran", "serde", "json", "sql", "enum", "struct", "iso_c_binding", "cfi"]
+
+[library]
+source-dir = "fortran"
+include-dir = ["include", "include/fortran"]
+
+[build]
+auto-executables = false
+auto-tests = false
+auto-examples = false
+link = ["fortran_serde", "c_cdd", "c-orm"]

@@ -1,0 +1,119 @@
+# =============================================================================
+# fortran-serde — Root Git Attributes
+# Enforces deterministic LF line endings across Unix/macOS/Windows, configures
+# language-aware diffs & GitHub Linguist classification across ISO C89 and all
+# 12 FORTRAN / Fortran standards (1957–2023), and defines clean git-archive exports
+# =============================================================================
+
+# --- Default Normalization ---
+* text=auto eol=lf
+
+# --- Strict ISO C89 Headers & Implementation Sources ---
+*.c           text eol=lf diff=cpp linguist-language=C
+*.h           text eol=lf diff=cpp linguist-language=C
+
+# --- Fixed-Form 72-Column Legacy FORTRAN (FORTRAN I, II, III, IV, 66, 77) ---
+*.f           text eol=lf diff=fortran linguist-language=Fortran
+*.for         text eol=lf diff=fortran linguist-language=Fortran
+*.ftn         text eol=lf diff=fortran linguist-language=Fortran
+*.f66         text eol=lf diff=fortran linguist-language=Fortran
+*.f77         text eol=lf diff=fortran linguist-language=Fortran
+*.inc         text eol=lf diff=fortran linguist-language=Fortran
+*.fh          text eol=lf diff=fortran linguist-language=Fortran
+*.F           text eol=lf diff=fortran linguist-language=Fortran
+
+# --- Free-Form Modern ISO Fortran (Fortran 90, 95, 2003, 2008, 2018, 2023) ---
+*.f90         text eol=lf diff=fortran linguist-language=Fortran
+*.f95         text eol=lf diff=fortran linguist-language=Fortran
+*.f03         text eol=lf diff=fortran linguist-language=Fortran
+*.f08         text eol=lf diff=fortran linguist-language=Fortran
+*.f18         text eol=lf diff=fortran linguist-language=Fortran
+*.f23         text eol=lf diff=fortran linguist-language=Fortran
+*.F90         text eol=lf diff=fortran linguist-language=Fortran
+*.F95         text eol=lf diff=fortran linguist-language=Fortran
+*.F03         text eol=lf diff=fortran linguist-language=Fortran
+*.F08         text eol=lf diff=fortran linguist-language=Fortran
+
+# --- Reproducible cdd-c Generated FFI Bindings & IR ---
+generated/**  linguist-generated=true
+ffi/*.json    text eol=lf linguist-generated=true
+
+# --- Build Systems, Package Manifests & Static Analysis Configs ---
+CMakeLists.txt          text eol=lf
+*.cmake                 text eol=lf
+*.cmake.in              text eol=lf
+*.pc.in                 text eol=lf
+Makefile                text eol=lf
+GNUmakefile             text eol=lf
+*.mk                    text eol=lf
+fpm.toml                text eol=lf
+*.toml                  text eol=lf
+Doxyfile                text eol=lf
+.clang-format           text eol=lf
+.cppcheck               text eol=lf
+.editorconfig           text eol=lf
+.gitignore              text eol=lf
+.gitattributes          text eol=lf
+.pre-commit-config.yaml text eol=lf
+
+# --- Scripts & Automation ---
+*.sh          text eol=lf
+*.bash        text eol=lf
+*.zsh         text eol=lf
+*.py          text eol=lf diff=python linguist-language=Python
+*.bat         text eol=crlf
+*.cmd         text eol=crlf
+*.ps1         text eol=crlf
+
+# --- Documentation, Schemas, SQL & Serialization Fixtures ---
+*.md          text eol=lf diff=markdown linguist-documentation=true
+README.md     text eol=lf diff=markdown linguist-documentation=true
+ARCHITECTURE.md text eol=lf diff=markdown linguist-documentation=true
+USAGE.md      text eol=lf diff=markdown linguist-documentation=true
+*.json        text eol=lf
+*.ndjson      text eol=lf
+*.jsonl       text eol=lf
+*.sql         text eol=lf
+*.yml         text eol=lf
+*.yaml        text eol=lf
+*.svg         text eol=lf
+LICENSE*      text eol=lf
+
+# --- Binary Artifacts, Archives & Databases ---
+*.png         binary
+*.jpg         binary
+*.jpeg        binary
+*.gif         binary
+*.ico         binary
+*.webp        binary
+*.pdf         binary
+*.o           binary
+*.obj         binary
+*.a           binary
+*.lib         binary
+*.so          binary
+*.dylib       binary
+*.dll         binary
+*.exe         binary
+*.wasm        binary
+*.mod         binary
+*.smod        binary
+*.gz          binary
+*.xz          binary
+*.bz2         binary
+*.zst         binary
+*.zip         binary
+*.7z          binary
+*.db          binary
+*.sqlite      binary
+*.sqlite3     binary
+
+# --- Clean Source Tarball (`git archive`) Exclusions ---
+.github/                export-ignore
+.gitignore              export-ignore
+.gitattributes          export-ignore
+.editorconfig           export-ignore
+.clang-format           export-ignore
+.cppcheck               export-ignore
+.pre-commit-config.yaml export-ignore
+TODO_PLAN.md            export-ignore

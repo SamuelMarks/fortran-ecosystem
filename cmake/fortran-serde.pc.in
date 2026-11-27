@@ -1,0 +1,10 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@
+
+Name: fortran-serde
+Description: 12-standard FORTRAN I through Fortran 2023 JSON, Struct, Enum, and SQL Serde library
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lfortran-serde -lfortran_serde
+Cflags: -I${includedir} -I${includedir}/fortran-serde

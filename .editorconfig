@@ -1,0 +1,98 @@
+# =============================================================================
+# fortran-serde — Root EditorConfig
+# Enforces column bounds, indentation, encoding, and whitespace rules across
+# ISO C89, 12-Standard FORTRAN/Fortran (1957–2023), CMake, Make, Python & Docs
+# =============================================================================
+
+root = true
+
+# --- Global Defaults ---
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# --- Strict ISO C89 / ANSI C Headers, Sources & Unit Tests (LLVM Style) ---
+[*.{c,h}]
+indent_style = space
+indent_size = 2
+max_line_length = 80
+
+# --- Fixed-Form 72-Column Punch-Card FORTRAN (FORTRAN I, II, III, IV, 66, 77) ---
+# Columns 1–5: numeric statement label (or 'C'/'*' comment in col 1)
+# Column 6:    continuation indicator
+# Columns 7–72: executable FORTRAN statements (tabs strictly forbidden!)
+[*.{f,for,ftn,f66,f77,inc,fh,F}]
+indent_style = space
+indent_size = 2
+max_line_length = 72
+trim_trailing_whitespace = true
+
+# --- Free-Form ISO Fortran 90, 95, 2003, 2008 & 2018 (132-Column Standard) ---
+[*.{f90,f95,f03,f08,f18,F90,F95,F03,F08}]
+indent_style = space
+indent_size = 2
+max_line_length = 132
+trim_trailing_whitespace = true
+
+# --- Free-Form ISO Fortran 2023 ---
+[*.f23]
+indent_style = space
+indent_size = 2
+max_line_length = 132
+trim_trailing_whitespace = true
+
+# --- GNU Make / POSIX Makefiles (Tabs Required for Recipes) ---
+[{Makefile,GNUmakefile,*.mk}]
+indent_style = tab
+indent_size = 8
+tab_width = 8
+
+# --- CMake Build Scripts & Config Templates ---
+[{CMakeLists.txt,*.cmake,*.cmake.in}]
+indent_style = space
+indent_size = 2
+max_line_length = 100
+
+# --- Python Linting, AST, Coverage & Shield Scripts (PEP 8 / Black) ---
+[*.py]
+indent_style = space
+indent_size = 4
+max_line_length = 88
+
+# --- Shell Automation Scripts ---
+[*.{sh,bash,zsh}]
+indent_style = space
+indent_size = 2
+end_of_line = lf
+
+# --- Windows Batch & PowerShell Scripts ---
+[*.{bat,cmd,ps1}]
+indent_style = space
+indent_size = 2
+end_of_line = crlf
+
+# --- Structured Configs, FFI IR, TOML Manifests & GitHub Workflows ---
+[*.{json,ndjson,jsonl,yml,yaml,toml}]
+indent_style = space
+indent_size = 2
+
+# --- SQL DDL/DML Scripts & Doxygen Configuration ---
+[*.sql]
+indent_style = space
+indent_size = 2
+
+[Doxyfile]
+indent_style = space
+indent_size = 2
+
+# --- Markdown Documentation (Preserve Intentional Trailing Double-Spaces) ---
+[*.md]
+indent_style = space
+indent_size = 2
+max_line_length = off
+trim_trailing_whitespace = false
