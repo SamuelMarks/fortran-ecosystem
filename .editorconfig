@@ -1,0 +1,172 @@
+# ==============================================================================
+# .editorconfig — https://editorconfig.org
+# Unified formatting, column-bound & encoding rules for fortran-ecosystem
+# Covers: cdd-fortran, fortran-serde, fortran-abstract-http, fortran-orm
+# ==============================================================================
+
+root = true
+
+# ------------------------------------------------------------------------------
+# 1. Global Defaults (UTF-8, LF, space indentation, final newline)
+# ------------------------------------------------------------------------------
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# ------------------------------------------------------------------------------
+# 2. Strict ISO C89 / C90 FFI Facades, Shims, Headers & C89 Unit Tests
+# Matches LLVM .clang-format across fortran-orm, fortran-serde & fortran-abstract-http
+# ------------------------------------------------------------------------------
+[*.{c,h}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 80
+
+[*.{cpp,hpp}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 120
+
+# ------------------------------------------------------------------------------
+# 3. Fixed-Form 72-Column Punch-Card FORTRAN (FORTRAN I / II / III / IV / 66 / 77)
+#   Cols 01-05: numeric statement label (or 'C'/'*' comment indicator in col 1)
+#   Col  06   : continuation character (non-blank, non-zero)
+#   Cols 07-72: FORTRAN statement area (tabs strictly prohibited!)
+#   Cols 73-80: optional punch-card identification/sequence field
+# ------------------------------------------------------------------------------
+[*.{f,F,for,FOR,ftn,FTN,f66,F66,f77,F77,inc,fh}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 72
+trim_trailing_whitespace = true
+
+# Subproject fixed-form alignment overrides
+[cdd-fortran/**.{f,F,for,FOR,ftn,FTN,f66,F66,f77,F77}]
+indent_size = 6
+trim_trailing_whitespace = false
+
+[fortran-abstract-http/**.{f,for,inc}]
+indent_size = 6
+
+# ------------------------------------------------------------------------------
+# 4. Modern Free-Form ISO Fortran (Fortran 90 / 95 / 2003 / 2008 / 2018 / 2023)
+#    & Preprocessed Fortran (`fypp` / CPP)
+# ------------------------------------------------------------------------------
+[*.{f90,F90,f95,F95,f03,F03,f08,F08,f18,F18,f23,F23,fpp,FPP,fypp}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 132
+trim_trailing_whitespace = true
+
+# cdd-fortran test suite permits up to 140 columns (src/ & app/ strictly <= 132)
+[cdd-fortran/test/**.{f90,F90}]
+max_line_length = 140
+
+[fortran-abstract-http/**.{f90,f95,f03,f08,f18,f23}]
+max_line_length = 120
+
+# ------------------------------------------------------------------------------
+# 5. Build Systems: GNU Make, CMake, fpm, Doxygen & SQL
+# ------------------------------------------------------------------------------
+# GNU Make requires literal TAB characters for recipe lines
+[{Makefile,GNUmakefile,makefile,*.mk}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
+[{CMakeLists.txt,*.cmake,*.cmake.in,*.pc.in}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 120
+
+[*.toml]
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+[{Doxyfile,Doxyfile.in,*.dox}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 120
+
+[*.sql]
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# ------------------------------------------------------------------------------
+# 6. Python, POSIX Shell & Windows Scripts
+# ------------------------------------------------------------------------------
+[*.{py,pyi}]
+indent_style = space
+indent_size = 4
+tab_width = 4
+max_line_length = 120
+
+[*.{sh,bash,zsh}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 120
+shell_variant = bash
+
+[*.{bat,cmd,ps1}]
+end_of_line = crlf
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# ------------------------------------------------------------------------------
+# 7. Structured Data, Schemas, CI Workflows & Web Assets
+# ------------------------------------------------------------------------------
+[*.{json,jsonl,ndjson}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+[*.{yml,yaml}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = 140
+
+[*.{xml,xsd,svg,html,css,ini,cfg,conf,properties}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+
+# ------------------------------------------------------------------------------
+# 8. Documentation & Prose
+# Preserve intentional two-space hard line breaks in Markdown; no line cap.
+# ------------------------------------------------------------------------------
+[*.{md,markdown}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+trim_trailing_whitespace = false
+max_line_length = off
+
+[*.{rst,adoc,txt}]
+indent_style = space
+indent_size = 2
+tab_width = 2
+max_line_length = off
+
+# ------------------------------------------------------------------------------
+# 9. Git, Editor, Linter & License Metadata
+# ------------------------------------------------------------------------------
+[{.gitignore,.gitattributes,.editorconfig,.clang-format,.cppcheck,LICENSE*,NOTICE*,CITATION.cff}]
+indent_style = space
+indent_size = 2
+tab_width = 2

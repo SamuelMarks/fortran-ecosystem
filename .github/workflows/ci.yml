@@ -1,0 +1,1242 @@
+# ==============================================================================
+# @file .github/workflows/ci.yml
+# @brief Monorepo Continuous Integration, 12-Era Multi-OS Testing, 100% Quality
+#        Gates, and Multi-Platform GitHub Releases for fortran-ecosystem
+#        (cdd-fortran, fortran-orm, fortran-serde, fortran-abstract-http).
+# ==============================================================================
+
+name: CI & Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Optional tag name (e.g. v0.1.0) for manual release packaging dry-run"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ============================================================================
+  # STAGE 1 — LINTING, FORMATTING, FFI ZERO-DRIFT, STATIC ANALYSIS & 100% DOCS
+  # ============================================================================
+
+  lint-repo:
+    name: "Lint [1/5]: Monorepo Hygiene, YAML, Shell, JSON & Docs"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Install linting toolchains & actionlint
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends jq python3 shellcheck yamllint curl ca-certificates
+          act_dir="${RUNNER_TEMP}/actionlint-bin"
+          mkdir -p "${act_dir}"
+          act_url="https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash"
+          bash <(curl -fsSL "${act_url}") latest "${act_dir}"
+          echo "${act_dir}" >> "${GITHUB_PATH}"
+
+      - name: Verify git whitespace rules (.gitattributes) & UTF-8 / LF hygiene
+        run: |
+          set -euo pipefail
+          EMPTY_TREE="$(git hash-object -t tree /dev/null)"
+          git diff --check "${EMPTY_TREE}" HEAD
+
+      - name: Lint root GitHub Actions workflows & pre-commit configs (actionlint & yamllint)
+        run: |
+          set -euo pipefail
+          actionlint -color .github/workflows/*.yml
+          yamllint -d "{extends: default, rules: {document-start: disable, line-length: disable, truthy: {check-keys: false}}}" \
+            .github/workflows/ \
+            cdd-fortran/.pre-commit-config.yaml \
+            fortran-orm/.pre-commit-config.yaml \
+            fortran-serde/.pre-commit-config.yaml \
+            fortran-abstract-http/.pre-commit-config.yaml
+
+      - name: Lint shell scripts across all subprojects (ShellCheck)
+        run: |
+          set -euo pipefail
+          shellcheck --severity=warning -e SC2115 \
+            cdd-fortran/scripts/*.sh \
+            fortran-orm/scripts/*.sh \
+            fortran-serde/scripts/*.sh \
+            fortran-abstract-http/scripts/*.sh
+
+      - name: Validate all tracked JSON files
+        run: |
+          set -euo pipefail
+          count=0
+          while IFS= read -r jf; do
+            [ -z "${jf}" ] && continue
+            jq empty "${jf}"
+            count=$((count + 1))
+          done < <(git ls-files '*.json')
+          echo "[OK] Validated ${count} JSON file(s)."
+
+      - name: Verify root Markdown links, anchors & balanced code fences
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys
+
+          def gh_slug(text):
+              s = re.sub(r'`', '', text.strip())
+              s = re.sub(r'\[([^\]]+)\]\([^\)]+\)', r'\1', s).lower()
+              s = re.sub(r'[^\w\s-]', '', s)
+              return re.sub(r'\s', '-', s)
+
+          errors = []
+          for fname in ("README.md", "ARCHITECTURE.md", "USAGE.md"):
+              with open(fname, "r", encoding="utf-8") as fh:
+                  lines = fh.read().splitlines()
+              slugs = set()
+              counts = {}
+              in_code = False
+              for line in lines:
+                  if line.strip().startswith("```"):
+                      in_code = not in_code
+                      continue
+                  if not in_code:
+                      m = re.match(r'^#{1,6}\s+(.+)$', line)
+                      if m:
+                          base = gh_slug(m.group(1))
+                          cnt = counts.get(base, 0)
+                          slugs.add(base if cnt == 0 else f"{base}-{cnt}")
+                          counts[base] = cnt + 1
+              if in_code:
+                  errors.append(f"{fname}: unclosed fenced code block")
+              in_code = False
+              for idx, line in enumerate(lines, 1):
+                  if line.strip().startswith("```"):
+                      in_code = not in_code
+                      continue
+                  if in_code:
+                      continue
+                  for m in re.finditer(r'!?\[([^\]]*)\]\(([^)]+)\)', line):
+                      target = m.group(2).strip()
+                      if target.startswith(("http://", "https://", "mailto:")):
+                          continue
+                      if target.startswith("#"):
+                          if target[1:] not in slugs:
+                              errors.append(f"{fname}:{idx}: broken anchor {target}")
+                      else:
+                          path_part = target.partition("#")[0]
+                          if not os.path.exists(path_part):
+                              errors.append(f"{fname}:{idx}: missing path {target}")
+          if errors:
+              for err in errors:
+                  print(f"ERROR: {err}", file=sys.stderr)
+              sys.exit(1)
+          print("[OK] Root Markdown documentation links, anchors, and code fences verified.")
+          PY
+
+  lint-cdd-fortran:
+    name: "Lint [2/5]: cdd-fortran (Format, Hygiene, -Werror & 100% Docs)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Install Fortran 2023 compiler, Doxygen & Python lint tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            gcc-14 gfortran-14 cmake ninja-build doxygen python3-venv
+          sudo update-alternatives --install /usr/bin/gfortran gfortran /usr/bin/gfortran-14 100
+          sudo update-alternatives --install /usr/bin/gcov gcov /usr/bin/gcov-14 100
+          python3 -m venv "${RUNNER_TEMP}/lint-venv"
+          "${RUNNER_TEMP}/lint-venv/bin/pip" install --quiet --disable-pip-version-check ruff
+          echo "${RUNNER_TEMP}/lint-venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Lint Python scripts (ruff & py_compile)
+        working-directory: cdd-fortran
+        run: |
+          set -euo pipefail
+          ruff format --no-cache --check --line-length 120 scripts/ test/*.py
+          ruff check --no-cache --select E,F,W,I,B,UP,D --ignore D203,D213 --line-length 120 scripts/ test/*.py
+          python3 -m py_compile scripts/*.py test/*.py
+
+      - name: Verify EditorConfig rules, zero-STOP library invariant & version sync
+        working-directory: cdd-fortran
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, re, subprocess, sys
+
+          NUL, LF, CRLF, TAB = chr(0), b"\n", b"\r\n", "\t"
+          root = pathlib.Path(".").resolve()
+          errors = []
+
+          ls_out = subprocess.run(
+              ["git", "ls-files", "-z", "."],
+              cwd=root,
+              check=True,
+              capture_output=True,
+          ).stdout.decode("utf-8")
+
+          for rel in sorted(entry for entry in ls_out.split(NUL) if entry):
+              if rel == "TODO_PLAN.md":
+                  continue
+              path = root / rel
+              if not path.is_file():
+                  continue
+              raw = path.read_bytes()
+              try:
+                  text = raw.decode("utf-8")
+              except UnicodeDecodeError as exc:
+                  errors.append(f"{rel}: invalid UTF-8 ({exc})")
+                  continue
+              if raw and not raw.endswith(LF):
+                  errors.append(f"{rel}: missing final newline")
+              ext = path.suffix.lower()
+              if ext not in {".bat", ".cmd", ".ps1"} and CRLF in raw:
+                  errors.append(f"{rel}: unexpected CRLF line endings")
+              is_make = path.name in {"Makefile", "GNUmakefile", "makefile"} or ext == ".mk"
+              is_fixed = ext in {".f", ".for", ".ftn", ".f66", ".f77"}
+              is_md = ext in {".md", ".markdown"}
+              for lineno, line in enumerate(text.splitlines(), 1):
+                  if not is_make and TAB in line:
+                      errors.append(f"{rel}:{lineno}: tab character not permitted")
+                  if not is_fixed and not is_md and line.endswith((" ", TAB)):
+                      errors.append(f"{rel}:{lineno}: trailing whitespace")
+                  if ext == ".f90":
+                      limit = 132 if rel.startswith(("src/", "app/")) else 140
+                      if len(line) > limit:
+                          errors.append(f"{rel}:{lineno}: line length {len(line)} exceeds {limit}")
+              if rel.startswith("src/") and ext == ".f90":
+                  stop_pat = re.compile(r"^[ ]*(error[ ]+stop|stop)(?:[^a-z0-9_]|$)", re.IGNORECASE)
+                  for lineno, line in enumerate(text.splitlines(), 1):
+                      if stop_pat.search(line.split("!", 1)[0]):
+                          errors.append(f"{rel}:{lineno}: prohibited STOP/ERROR STOP in library module")
+
+          cmake_ver = re.search(r"project\s*\(\s*cdd_fortran\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)", (root / "CMakeLists.txt").read_text("utf-8"))
+          fpm_ver = re.search(r'^version\s*=\s*"([^"]+)"', (root / "fpm.toml").read_text("utf-8"), re.MULTILINE)
+          dox_ver = re.search(r'^PROJECT_NUMBER\s*=\s*"([^"]+)"', (root / "Doxyfile").read_text("utf-8"), re.MULTILINE)
+          sdk_ver = re.search(r'CDD_FORTRAN_VERSION\s*=\s*"([^"]+)"', (root / "src" / "cdd_fortran.f90").read_text("utf-8"))
+          versions = {
+              "CMakeLists.txt": cmake_ver.group(1) if cmake_ver else None,
+              "fpm.toml": fpm_ver.group(1) if fpm_ver else None,
+              "Doxyfile": dox_ver.group(1) if dox_ver else None,
+              "src/cdd_fortran.f90": sdk_ver.group(1) if sdk_ver else None,
+          }
+          if None in versions.values() or len(set(versions.values())) != 1:
+              errors.append(f"Version mismatch across manifests: {versions}")
+          if errors:
+              for e in errors:
+                  print(f"LINT ERROR: {e}", file=sys.stderr)
+              sys.exit(1)
+          print(f"[OK] cdd-fortran hygiene & version checks passed ({next(iter(versions.values()))}).")
+          PY
+
+      - name: Strict Fortran 2023 compiler lint (-Werror) & 100% Doxygen + AST Doc Audit
+        working-directory: cdd-fortran
+        run: |
+          set -euo pipefail
+          ulimit -s unlimited
+          cmake -S . -B build -G Ninja -DCMAKE_Fortran_COMPILER=gfortran-14
+          cmake --build build --parallel
+          cmake --build build --target docs
+
+  lint-fortran-orm:
+    name: "Lint [3/5]: fortran-orm (Format, Cppcheck, 100% Docs, Enum & 12-Era)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream c-orm
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-orm
+          path: c-orm
+
+      - name: Install C89, Fortran, Doxygen, Cppcheck & libclang dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential gfortran ninja-build cmake doxygen cppcheck clang-format python3 python3-clang
+
+      - name: Configure & run formatting, cppcheck, 100% docs, enum-return & 12-era dialect audit
+        working-directory: fortran-orm
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DFORTRAN_ORM_BUILD_TESTS=OFF -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          clang-format --dry-run --Werror include/*.h src/*.h src/*.c tests/c/*.c tests/c/*.h
+          cppcheck --enable=warning,style,performance,portability --error-exitcode=1 \
+            --inline-suppr --suppress=missingIncludeSystem -Iinclude -Isrc include src
+          python3 scripts/generate_undercovered.py --doc
+          python3 scripts/check_enum_returns_clang.py
+          python3 scripts/check_fortran_era_compliance.py
+
+  lint-fortran-serde:
+    name: "Lint [4/5]: fortran-serde (Format, Cppcheck, 100% Docs, 12-Era & FFI Drift)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Checkout upstream c-orm
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-orm
+          path: c-orm
+
+      - name: Install lint, AST & documentation dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential clang clang-format cppcheck doxygen gfortran \
+            cmake ninja-build python3 python3-clang
+
+      - name: Configure build tree & build cdd-c CLI for zero-drift check
+        working-directory: fortran-serde
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DFORTRAN_SERDE_BUILD_TESTS=OFF \
+            -DFORTRAN_SERDE_BUILD_EXAMPLES=OFF
+          cmake --build build --target cdd-c -j4
+
+      - name: Run clang-format, cppcheck, 100% docs, 12-era compliance, no-panics, enum-returns & FFI drift
+        working-directory: fortran-serde
+        run: |
+          set -euo pipefail
+          clang-format --dry-run --Werror include/*.h src/*.h src/*.c tests/c/*.c
+          cppcheck --error-exitcode=1 --enable=warning,performance,portability \
+            --std=c89 --inline-suppr -Iinclude -Isrc src
+          mkdir -p build/doxygen
+          doxygen Doxyfile
+          python3 scripts/check_fortran_docs.py
+          python3 scripts/generate_undercovered.py --doc
+          python3 scripts/check_fortran_era_compliance.py
+          python3 scripts/check_no_panics.py
+          python3 scripts/check_enum_returns_clang.py
+          bash scripts/generate_bindings.sh --check
+
+  lint-fortran-abstract-http:
+    name: "Lint [5/5]: fortran-abstract-http (Format, 12-Era, Docs, Panic & FFI Drift)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Install lint & documentation tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            cmake doxygen graphviz gcc gfortran python3 python3-venv
+          python3 -m venv "${RUNNER_TEMP}/fmt-venv"
+          "${RUNNER_TEMP}/fmt-venv/bin/pip" install --quiet clang-format
+          echo "${RUNNER_TEMP}/fmt-venv/bin" >> "${GITHUB_PATH}"
+
+      - name: Check C89 formatting, 12-era dialects, F-III preprocessor, 100% docs & panic ban
+        working-directory: fortran-abstract-http
+        run: |
+          set -euo pipefail
+          make fmt-check
+          make dialect-check
+          python3 tools/fah_f3_preproc.py --check src/legacy/fah_f60.f
+          make doc-check
+          python3 tools/fah_lint.py --check-all
+
+      - name: Build upstream cdd-c CLI & verify deterministic FFI regeneration
+        working-directory: fortran-abstract-http
+        run: |
+          set -euo pipefail
+          cmake -S ../cdd-c -B ../cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_C_FLAGS="-Wno-error=restrict -Wno-error=stringop-overread -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build ../cdd-c/build -j4
+          CDD_BIN="$(find ../cdd-c/build -type f -name 'cdd-c' -perm -111 | head -n 1)"
+          test -n "${CDD_BIN}"
+          CDD_C_BIN="${CDD_BIN}" sh scripts/regen-ffi.sh
+          git diff --exit-code generated/
+
+  # ============================================================================
+  # STAGE 2 — CROSS-PLATFORM TESTING, 100% COVERAGE & SANITIZERS
+  # ============================================================================
+
+  test-cdd-fortran:
+    name: "Test [cdd-fortran]: ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64 Release
+            os: ubuntu-24.04
+            build_type: Release
+            bounds_check: "OFF"
+          - name: Linux x86_64 Bounds & Pointer Sanitizer
+            os: ubuntu-24.04
+            build_type: Debug
+            bounds_check: "ON"
+          - name: macOS arm64 Bounds & Pointer Sanitizer
+            os: macos-latest
+            build_type: Debug
+            bounds_check: "ON"
+          - name: macOS x86_64 Release
+            os: macos-15-intel
+            build_type: Release
+            bounds_check: "OFF"
+          - name: Windows x86_64 MSYS2 UCRT64
+            os: windows-latest
+            build_type: Release
+            bounds_check: "OFF"
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Setup toolchain (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-14 gfortran-14 cmake ninja-build
+          sudo update-alternatives --install /usr/bin/gfortran gfortran /usr/bin/gfortran-14 100
+          echo "FC=gfortran-14" >> "${GITHUB_ENV}"
+
+      - name: Setup toolchain (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          BREW_PREFIX="$(brew --prefix)"
+          GFORT_BIN="$(find "${BREW_PREFIX}/bin" -maxdepth 1 -name 'gfortran-[1-9]*' | sort -V | tail -n 1)"
+          mkdir -p "${RUNNER_TEMP}/gcc-bin"
+          ln -sf "${GFORT_BIN}" "${RUNNER_TEMP}/gcc-bin/gfortran"
+          echo "${RUNNER_TEMP}/gcc-bin" >> "${GITHUB_PATH}"
+          echo "FC=${GFORT_BIN}" >> "${GITHUB_ENV}"
+
+      - name: Setup MSYS2 UCRT64 toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+
+      - name: Configure, build & execute CTest suite (Linux & macOS)
+        if: runner.os != 'Windows'
+        working-directory: cdd-fortran
+        env:
+          BUILD_TYPE: ${{ matrix.build_type }}
+          BOUNDS_CHECK: ${{ matrix.bounds_check }}
+        run: |
+          set -euo pipefail
+          ulimit -s 65532 || true
+          cmake -S . -B build -G Ninja \
+            "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}" \
+            "-DENABLE_BOUNDS_CHECK=${BOUNDS_CHECK}"
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure --parallel 4
+
+      - name: Configure, build & execute unit + CLI E2E suite (Windows MSYS2 UCRT64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: cdd-fortran
+        env:
+          BUILD_TYPE: ${{ matrix.build_type }}
+          BOUNDS_CHECK: ${{ matrix.bounds_check }}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            "-DCMAKE_BUILD_TYPE=${BUILD_TYPE}" \
+            "-DENABLE_BOUNDS_CHECK=${BOUNDS_CHECK}" \
+            -DCMAKE_Fortran_COMPILER=gfortran \
+            "-DCMAKE_EXE_LINKER_FLAGS=-Wl,--stack,67108864"
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -E "doc_coverage_audit|test_codec_runtime_compile|test_cli_suite"
+          mkdir -p build/win_e2e
+          echo '{"title":"Probe","type":"object","properties":{"cnt":{"type":"integer"},"ok":{"type":"boolean"}}}' > build/win_e2e/in.json
+          ./build/cdd-fortran.exe --version
+          for std in f57 f77 f90 f2003 f2023; do
+            ./build/cdd-fortran.exe json2fortran -s "${std}" -i build/win_e2e/in.json -o build/win_e2e/udt.txt
+            ./build/cdd-fortran.exe fortran2json -s "${std}" -i build/win_e2e/udt.txt -o build/win_e2e/out.json
+            ./build/cdd-fortran.exe gen-codec -s "${std}" -i build/win_e2e/in.json -o build/win_e2e/codec.txt
+            ./build/cdd-fortran.exe sync -s "${std}" -t build/win_e2e/udt.txt -i build/win_e2e/in.json --in-place
+          done
+
+  test-cdd-fortran-fpm:
+    name: "Test [cdd-fortran]: fpm Build & Test"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Install Fortran 2023 compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends gcc-14 gfortran-14
+          sudo update-alternatives --install /usr/bin/gfortran gfortran /usr/bin/gfortran-14 100
+
+      - name: Setup fpm
+        uses: fortran-lang/setup-fpm@v12
+
+      - name: Build, stage CLI binary & run fpm test suite
+        working-directory: cdd-fortran
+        run: |
+          set -euo pipefail
+          ulimit -s unlimited
+          fpm build --profile release --compiler gfortran
+          fpm install --profile release --compiler gfortran --prefix "$(pwd)/build" --bindir .
+          fpm test --profile release --compiler gfortran
+
+  cov-cdd-fortran:
+    name: "Coverage [cdd-fortran]: 100% Fn/Line/Branch Gate"
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Install GCC Fortran, lcov & Ninja
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list lcov >/dev/null 2>&1 || brew install lcov
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          BREW_PREFIX="$(brew --prefix)"
+          GFORT_BIN="$(find "${BREW_PREFIX}/bin" -maxdepth 1 -name 'gfortran-[1-9]*' | sort -V | tail -n 1)"
+          GCC_VER="${GFORT_BIN##*-}"
+          mkdir -p "${RUNNER_TEMP}/gcc-bin"
+          ln -sf "${GFORT_BIN}" "${RUNNER_TEMP}/gcc-bin/gfortran"
+          ln -sf "${BREW_PREFIX}/bin/gcov-${GCC_VER}" "${RUNNER_TEMP}/gcc-bin/gcov"
+          echo "${RUNNER_TEMP}/gcc-bin" >> "${GITHUB_PATH}"
+          echo "FC=${GFORT_BIN}" >> "${GITHUB_ENV}"
+          cat <<'EOF' > "${HOME}/.lcovrc"
+          ignore_errors = inconsistent,mismatch,negative,unused
+          geninfo_unexecuted_blocks = 1
+          EOF
+
+      - name: Build instrumented targets & enforce 100.0% fn/line/branch coverage
+        working-directory: cdd-fortran
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DENABLE_COVERAGE=ON
+          cmake --build build --parallel
+          cmake --build build --target coverage
+
+      - name: Upload cdd-fortran lcov tracefile
+        uses: actions/upload-artifact@v7
+        with:
+          name: cdd-fortran-coverage-lcov
+          path: cdd-fortran/build/coverage.info
+          if-no-files-found: error
+
+  test-fortran-orm:
+    name: "Test [fortran-orm]: ${{ matrix.os }} (12 Eras + 52 Examples + 100% Cov + ASan)"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest]
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream c-orm
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-orm
+          path: c-orm
+
+      - name: Install toolchain dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential gfortran ninja-build cmake gcovr python3
+
+      - name: Install toolchain dependencies (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          brew list gcovr >/dev/null 2>&1 || brew install gcovr
+
+      - name: Build & test all 12 Fortran eras + 52 scientific examples
+        working-directory: fortran-orm
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -j4
+
+      - name: Verify 100.0% function, line & branch C89 coverage + ASan/UBSan
+        working-directory: fortran-orm
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-cov -G Ninja \
+            -DFORTRAN_ORM_ENABLE_COVERAGE=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          cmake --build build-cov --target test_fortran_orm_c --parallel
+          ./build-cov/test_fortran_orm_c
+          python3 scripts/generate_undercovered.py --check --cov-dir build-cov
+
+          cmake -S . -B build-asan -G Ninja \
+            -DFORTRAN_ORM_ENABLE_ASAN=ON \
+            -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+          cmake --build build-asan --target test_fortran_orm_c --parallel
+          ./build-asan/test_fortran_orm_c
+
+  test-fortran-serde:
+    name: "Test [fortran-serde]: ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64 | GCC | 12 Eras + Install + 100% Cov & ASan
+            os: ubuntu-24.04
+            cc: gcc
+            run_cov: true
+          - name: Linux x86_64 | Clang | 12 Eras + Install
+            os: ubuntu-24.04
+            cc: clang
+            run_cov: false
+          - name: macOS arm64 | AppleClang | 12 Eras + Install + 100% Cov & ASan
+            os: macos-latest
+            cc: clang
+            run_cov: true
+          - name: Windows x86_64 | MSYS2 MINGW64 | 12 Eras
+            os: windows-latest
+            cc: gcc
+            run_cov: false
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Checkout upstream c-orm
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-orm
+          path: c-orm
+
+      - name: Install toolchain dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential clang gfortran ninja-build cmake pkg-config gcovr python3
+
+      - name: Install toolchain dependencies (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          brew list pkg-config >/dev/null 2>&1 || brew install pkg-config
+          brew list gcovr >/dev/null 2>&1 || brew install gcovr
+
+      - name: Setup MSYS2 MinGW64 toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          suppress-deprecation-warnings: msystem-mingw64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-gcc-fortran
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-python
+
+      - name: Build, test, verify install/pkg-config & 100% coverage + ASan (Linux & macOS)
+        if: runner.os != 'Windows'
+        working-directory: fortran-serde
+        env:
+          CC: ${{ matrix.cc }}
+          RUN_COV: ${{ matrix.run_cov }}
+        run: |
+          set -euo pipefail
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_SERDE_BUILD_TESTS=ON \
+            -DFORTRAN_SERDE_BUILD_EXAMPLES=ON
+          cmake --build build --parallel
+          ctest --test-dir build --output-on-failure -j4
+
+          cmake --install build --prefix "${RUNNER_TEMP}/install-check"
+          test -f "${RUNNER_TEMP}/install-check/include/fortran_serde_ffi.h"
+          find "${RUNNER_TEMP}/install-check" -name "fortran-serde-config.cmake" | grep -q .
+          find "${RUNNER_TEMP}/install-check" -name "fortran-serde.pc" | grep -q .
+
+          if [ "${RUN_COV}" = "true" ]; then
+            bash scripts/run_coverage.sh
+          fi
+
+      - name: Build, test & verify 12-era dialect compliance (Windows MSYS2 MINGW64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: fortran-serde
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-mingw -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFORTRAN_SERDE_BUILD_TESTS=ON \
+            -DFORTRAN_SERDE_BUILD_EXAMPLES=ON
+          cmake --build build-mingw --parallel
+          ctest --test-dir build-mingw --output-on-failure -j4
+          python3 scripts/check_fortran_era_compliance.py
+          python3 scripts/check_no_panics.py
+
+  test-fortran-abstract-http:
+    name: "Test [fortran-abstract-http]: ${{ matrix.name }}"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux GCC + gfortran (+ 100% Coverage & ASan/UBSan)
+            os: ubuntu-24.04
+            cc: gcc
+            fc: gfortran
+            extra_cmake: ""
+            run_extra: true
+          - name: Linux Clang + gfortran (Raw Sockets)
+            os: ubuntu-24.04
+            cc: clang
+            fc: gfortran
+            extra_cmake: "-DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON"
+            run_extra: false
+          - name: macOS AppleClang + gfortran
+            os: macos-latest
+            cc: clang
+            fc: gfortran
+            extra_cmake: ""
+            run_extra: false
+          - name: macOS GCC + gfortran (Raw Sockets)
+            os: macos-latest
+            cc: gcc-14
+            fc: gfortran
+            extra_cmake: "-DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON"
+            run_extra: false
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            cmake gcc clang gfortran libcurl4-openssl-dev python3
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+          MATRIX_CC: ${{ matrix.cc }}
+        run: |
+          set -euo pipefail
+          if ! command -v gfortran >/dev/null 2>&1 || [ "${MATRIX_CC}" = "gcc-14" ]; then
+            brew list gcc >/dev/null 2>&1 || brew install gcc
+          fi
+
+      - name: Configure, build & run 14 CTest suites (+ unified coverage & ASan/UBSan)
+        working-directory: fortran-abstract-http
+        env:
+          C_BIN: ${{ matrix.cc }}
+          FC_BIN: ${{ matrix.fc }}
+          EXTRA_CMAKE: ${{ matrix.extra_cmake }}
+          RUN_EXTRA: ${{ matrix.run_extra }}
+        run: |
+          set -euo pipefail
+          if [ "${RUNNER_OS}" = "macOS" ] && [ "${C_BIN}" = "gcc-14" ]; then
+            for v in 16 15 14 13; do
+              if command -v "gcc-${v}" >/dev/null 2>&1 && command -v "gfortran-${v}" >/dev/null 2>&1; then
+                C_BIN="$(command -v "gcc-${v}")"
+                FC_BIN="$(command -v "gfortran-${v}")"
+                break
+              fi
+            done
+          fi
+          EXTRA_ARGS=()
+          if [ -n "${EXTRA_CMAKE}" ]; then
+            read -r -a EXTRA_ARGS <<< "${EXTRA_CMAKE}"
+          fi
+          cmake -S . -B build \
+            -DCMAKE_C_COMPILER="${C_BIN}" \
+            -DCMAKE_Fortran_COMPILER="${FC_BIN}" \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DBUILD_TESTING=ON \
+            -DFAH_BUILD_TESTING=ON \
+            "${EXTRA_ARGS[@]}"
+          cmake --build build -j
+          ctest --test-dir build --output-on-failure
+
+          if [ "${RUN_EXTRA}" = "true" ]; then
+            sh scripts/run-coverage.sh build-coverage
+
+            cmake -S . -B build-asan \
+              -DCMAKE_C_COMPILER=gcc \
+              -DCMAKE_Fortran_COMPILER=gfortran \
+              -DCMAKE_BUILD_TYPE=Debug \
+              -DBUILD_TESTING=ON \
+              -DFAH_BUILD_TESTING=ON \
+              -DFAH_USE_ASAN=ON \
+              -DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON
+            cmake --build build-asan -j
+            ASAN_OPTIONS=detect_leaks=0:allocator_may_return_null=1:halt_on_error=1 \
+            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+              ctest --test-dir build-asan --output-on-failure
+          fi
+
+  # ============================================================================
+  # STAGE 3 — MULTI-PLATFORM RELEASE PACKAGING & GITHUB RELEASES (ON v* TAGS)
+  # ============================================================================
+
+  package-release:
+    name: "Package Release (${{ matrix.os_name }}-${{ matrix.arch }})"
+    needs:
+      - lint-repo
+      - lint-cdd-fortran
+      - lint-fortran-orm
+      - lint-fortran-serde
+      - lint-fortran-abstract-http
+      - test-cdd-fortran
+      - test-cdd-fortran-fpm
+      - cov-cdd-fortran
+      - test-fortran-orm
+      - test-fortran-serde
+      - test-fortran-abstract-http
+    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.tag != '')
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: linux
+            arch: x86_64
+            runner: ubuntu-24.04
+          - os_name: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+          - os_name: macos
+            arch: arm64
+            runner: macos-latest
+          - os_name: windows
+            arch: x86_64
+            runner: windows-latest
+    steps:
+      - name: Checkout fortran-ecosystem
+        uses: actions/checkout@v7
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Checkout upstream c-orm
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-orm
+          path: c-orm
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v7
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          else
+            TAG="${INPUT_TAG}"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Install Linux release build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            build-essential gcc-14 gfortran-14 cmake ninja-build doxygen libcurl4-openssl-dev python3
+          sudo update-alternatives --install /usr/bin/gfortran gfortran /usr/bin/gfortran-14 100
+
+      - name: Install macOS release build dependencies
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list gcc >/dev/null 2>&1 || brew install gcc
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          BREW_PREFIX="$(brew --prefix)"
+          GFORT_BIN="$(find "${BREW_PREFIX}/bin" -maxdepth 1 -name 'gfortran-[1-9]*' | sort -V | tail -n 1)"
+          mkdir -p "${RUNNER_TEMP}/gcc-bin"
+          ln -sf "${GFORT_BIN}" "${RUNNER_TEMP}/gcc-bin/gfortran"
+          echo "${RUNNER_TEMP}/gcc-bin" >> "${GITHUB_PATH}"
+          echo "FC=${GFORT_BIN}" >> "${GITHUB_ENV}"
+
+      - name: Install Windows MSYS2 UCRT64 release build dependencies
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gcc-fortran
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+            zip
+
+      - name: Build & package all 4 subprojects (Linux & macOS)
+        if: runner.os != 'Windows'
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          OS_NAME: ${{ matrix.os_name }}
+          ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="fortran-ecosystem-${TAG}-${OS_NAME}-${ARCH_NAME}"
+          STAGE_ROOT="${PWD}/dist/${PKG_NAME}"
+          mkdir -p "${STAGE_ROOT}/cdd-fortran/bin" "${STAGE_ROOT}/cdd-fortran/lib" "${STAGE_ROOT}/cdd-fortran/include"
+          mkdir -p "${STAGE_ROOT}/fortran-abstract-http/lib" "${STAGE_ROOT}/fortran-abstract-http/include"
+          mkdir -p "${STAGE_ROOT}/fortran-abstract-http/mod" "${STAGE_ROOT}/fortran-abstract-http/generated"
+          mkdir -p "${PWD}/dist/out"
+
+          # 1. cdd-fortran (CLI + static SDK + .mod + HTML docs on linux-x86_64)
+          (
+            cd cdd-fortran
+            if [ "${OS_NAME}" = "linux" ]; then
+              LINK_FLAGS="-static-libgfortran -static-libquadmath -static-libgcc -Wl,-z,stack-size=67108864"
+            else
+              LINK_FLAGS="-static-libgfortran -static-libquadmath -static-libgcc"
+            fi
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_TESTING=OFF \
+              "-DCMAKE_EXE_LINKER_FLAGS=${LINK_FLAGS}"
+            cmake --build build-rel --target cdd-fortran --parallel
+            if [ "${OS_NAME}" = "macos" ]; then
+              strip -x build-rel/cdd-fortran
+            else
+              strip build-rel/cdd-fortran
+            fi
+            ./build-rel/cdd-fortran --version
+            cp build-rel/cdd-fortran "${STAGE_ROOT}/cdd-fortran/bin/"
+            cp build-rel/src/libcdd_fortran_lib.a "${STAGE_ROOT}/cdd-fortran/lib/"
+            cp build-rel/modules/*.mod "${STAGE_ROOT}/cdd-fortran/include/"
+            cp fpm.toml README.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/cdd-fortran/"
+            if [ "${OS_NAME}" = "linux" ] && [ "${ARCH_NAME}" = "x86_64" ]; then
+              cmake --build build-rel --target docs
+              tar -C build-rel/docs -czf "../dist/out/cdd-fortran-${TAG}-docs-html.tar.gz" html
+            fi
+          )
+
+          # 2. fortran-orm (install libraries, headers, .mod/.smod & pkg-config)
+          (
+            cd fortran-orm
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DFORTRAN_ORM_BUILD_TESTS=OFF \
+              -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+            cmake --build build-rel --parallel
+            cmake --install build-rel --prefix "${STAGE_ROOT}/fortran-orm"
+            cp README.md ARCHITECTURE.md USAGE.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/fortran-orm/"
+          )
+
+          # 3. fortran-serde (install libraries, headers, .mod/.smod, CMake config & pkg-config)
+          (
+            cd fortran-serde
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DFORTRAN_SERDE_BUILD_TESTS=OFF \
+              -DFORTRAN_SERDE_BUILD_EXAMPLES=OFF
+            cmake --build build-rel --parallel
+            cmake --install build-rel --prefix "${STAGE_ROOT}/fortran-serde"
+            cp README.md ARCHITECTURE.md USAGE.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/fortran-serde/"
+          )
+
+          # 4. fortran-abstract-http (12 dialect libs + C89 bridge + .mod/.smod + headers)
+          (
+            cd fortran-abstract-http
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_TESTING=OFF \
+              -DFAH_BUILD_TESTING=OFF
+            cmake --build build-rel --parallel
+            cp build-rel/src/libfah_*.a "${STAGE_ROOT}/fortran-abstract-http/lib/"
+            [ -f build-rel/c-abstract-http/libc-abstract-http.a ] && \
+              cp build-rel/c-abstract-http/libc-abstract-http.a "${STAGE_ROOT}/fortran-abstract-http/lib/"
+            cp build-rel/mod/*.mod "${STAGE_ROOT}/fortran-abstract-http/mod/"
+            find build-rel/mod -name '*.smod' -exec cp {} "${STAGE_ROOT}/fortran-abstract-http/mod/" \;
+            cp -R include/* "${STAGE_ROOT}/fortran-abstract-http/include/"
+            cp -R generated/* "${STAGE_ROOT}/fortran-abstract-http/generated/"
+            cp fpm.toml README.md ARCHITECTURE.md USAGE.md LICENSE-APACHE LICENSE-MIT \
+              "${STAGE_ROOT}/fortran-abstract-http/"
+          )
+
+          # Root documentation & dual licenses
+          cp README.md ARCHITECTURE.md USAGE.md "${STAGE_ROOT}/"
+          cp fortran-orm/LICENSE-APACHE fortran-orm/LICENSE-MIT "${STAGE_ROOT}/"
+
+          # Unified ecosystem tarball + standalone cdd-fortran CLI binary
+          tar -C dist -czf "dist/out/${PKG_NAME}.tar.gz" "${PKG_NAME}"
+          cp "${STAGE_ROOT}/cdd-fortran/bin/cdd-fortran" "dist/out/cdd-fortran-${TAG}-${OS_NAME}-${ARCH_NAME}"
+          chmod 0755 "dist/out/cdd-fortran-${TAG}-${OS_NAME}-${ARCH_NAME}"
+
+          (
+            cd dist/out
+            for asset in *; do
+              [ -f "${asset}" ] || continue
+              if command -v sha256sum >/dev/null 2>&1; then
+                sha256sum "${asset}" > "${asset}.sha256"
+              else
+                shasum -a 256 "${asset}" > "${asset}.sha256"
+              fi
+            done
+          )
+          ls -lh dist/out/
+
+      - name: Build & package Windows MSYS2 UCRT64 release archive (Windows x86_64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          OS_NAME: ${{ matrix.os_name }}
+          ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          PKG_NAME="fortran-ecosystem-${TAG}-${OS_NAME}-${ARCH_NAME}"
+          STAGE_ROOT="${PWD}/dist/${PKG_NAME}"
+          mkdir -p "${STAGE_ROOT}/cdd-fortran/bin" "${STAGE_ROOT}/cdd-fortran/lib" "${STAGE_ROOT}/cdd-fortran/include"
+          mkdir -p "${PWD}/dist/out"
+
+          # 1. cdd-fortran (standalone Windows binary + static SDK)
+          (
+            cd cdd-fortran
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DBUILD_TESTING=OFF \
+              -DCMAKE_Fortran_COMPILER=gfortran \
+              "-DCMAKE_EXE_LINKER_FLAGS=-static -Wl,--stack,67108864"
+            cmake --build build-rel --target cdd-fortran --parallel
+            strip build-rel/cdd-fortran.exe
+            ./build-rel/cdd-fortran.exe --version
+            cp build-rel/cdd-fortran.exe "${STAGE_ROOT}/cdd-fortran/bin/"
+            cp build-rel/src/libcdd_fortran_lib.a "${STAGE_ROOT}/cdd-fortran/lib/"
+            cp build-rel/modules/*.mod "${STAGE_ROOT}/cdd-fortran/include/"
+            cp fpm.toml README.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/cdd-fortran/"
+          )
+
+          # 2. fortran-serde (Windows MinGW/UCRT SDK)
+          (
+            cd fortran-serde
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DFORTRAN_SERDE_BUILD_TESTS=OFF \
+              -DFORTRAN_SERDE_BUILD_EXAMPLES=OFF
+            cmake --build build-rel --parallel
+            cmake --install build-rel --prefix "${STAGE_ROOT}/fortran-serde"
+            cp README.md ARCHITECTURE.md USAGE.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/fortran-serde/"
+          )
+
+          # 3. fortran-orm (Windows MinGW/UCRT SDK)
+          (
+            cd fortran-orm
+            cmake -S . -B build-rel -G Ninja \
+              -DCMAKE_BUILD_TYPE=Release \
+              -DFORTRAN_ORM_BUILD_TESTS=OFF \
+              -DFORTRAN_ORM_BUILD_EXAMPLES=OFF
+            cmake --build build-rel --parallel
+            cmake --install build-rel --prefix "${STAGE_ROOT}/fortran-orm"
+            cp README.md ARCHITECTURE.md USAGE.md LICENSE-APACHE LICENSE-MIT "${STAGE_ROOT}/fortran-orm/"
+          )
+
+          cp README.md ARCHITECTURE.md USAGE.md "${STAGE_ROOT}/"
+          cp fortran-orm/LICENSE-APACHE fortran-orm/LICENSE-MIT "${STAGE_ROOT}/"
+
+          (
+            cd dist
+            zip -rq "out/${PKG_NAME}.zip" "${PKG_NAME}"
+          )
+          cp "${STAGE_ROOT}/cdd-fortran/bin/cdd-fortran.exe" \
+            "dist/out/cdd-fortran-${TAG}-${OS_NAME}-${ARCH_NAME}.exe"
+
+          (
+            cd dist/out
+            for asset in *; do
+              [ -f "${asset}" ] || continue
+              sha256sum "${asset}" > "${asset}.sha256"
+            done
+          )
+          ls -lh dist/out/
+
+      - name: Upload staged release artifacts (${{ matrix.os_name }}-${{ matrix.arch }})
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.os_name }}-${{ matrix.arch }}
+          path: dist/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: "Publish GitHub Release"
+    needs:
+      - package-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout tag for clean source tarball
+        uses: actions/checkout@v7
+
+      - name: Download all platform release artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate clean source tarball, verify checksums & write SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          git archive --format=tar.gz \
+            --prefix="fortran-ecosystem-${TAG}-src/" \
+            -o "release-assets/fortran-ecosystem-${TAG}-src.tar.gz" HEAD
+          (
+            cd release-assets
+            sha256sum "fortran-ecosystem-${TAG}-src.tar.gz" > "fortran-ecosystem-${TAG}-src.tar.gz.sha256"
+            sha256sum -c ./*.sha256
+            rm -f SHA256SUMS.txt
+            for asset in *; do
+              case "${asset}" in
+                *.sha256|SHA256SUMS.txt) continue ;;
+              esac
+              if [ -f "${asset}" ]; then
+                sha256sum "${asset}" >> SHA256SUMS.txt
+              fi
+            done
+            sort -k2 -o SHA256SUMS.txt SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Publish release assets to GitHub Releases
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "fortran-ecosystem ${{ github.ref_name }}"
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/fortran-ecosystem-*
+            release-assets/cdd-fortran-*
+            release-assets/*.sha256
+            release-assets/SHA256SUMS.txt

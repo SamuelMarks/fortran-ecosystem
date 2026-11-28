@@ -1,0 +1,410 @@
+# ==============================================================================
+# .gitignore — fortran-ecosystem Monorepo
+# Covers: cdd-fortran, fortran-serde, fortran-abstract-http, fortran-orm
+# Toolchains: Fortran (gfortran, flang, ifx/ifort, nvfortran, nagfor, lfortran,
+#             xlf, f2c), ISO C89 (GCC/Clang/AppleClang/MSVC/MSYS2), CMake,
+#             Ninja, Make, fpm, Doxygen, Python, gcov/gcovr/lcov/llvm-cov
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Build, Binary, Staging, Install & Distribution Directories
+# ------------------------------------------------------------------------------
+build/
+build-*/
+build_*/
+.build-*/
+_build/
+cmake-build-*/
+bin/
+lib/
+dist/
+out/
+pkg/
+stage/
+release/
+release-assets/
+release-dist/
+artifacts/
+target/
+cov/
+/tmp/
+
+# CMake, Ninja, Make & CTest generated files
+CMakeCache.txt
+CMakeFiles/
+CMakeScripts/
+CMakeUserPresets.json
+cmake_install.cmake
+CTestTestfile.cmake
+CTestCustom.cmake
+DartConfiguration.tcl
+Testing/
+install_manifest.txt
+install_manifest_*.txt
+compile_commands.json
+Makefile.cmake
+_deps/
+_CPack_Packages/
+CPackConfig.cmake
+CPackSourceConfig.cmake
+build.ninja
+rules.ninja
+.ninja_deps
+.ninja_log
+
+# ------------------------------------------------------------------------------
+# 2. Optional Local Checkouts of Upstream C89 Sibling Engines
+# (Allows local devs and CI to place upstream repos beside the 4 subprojects
+#  so ../cdd-c, ../c-orm, ../c-abstract-http, etc. resolve without dirtying git.)
+# ------------------------------------------------------------------------------
+/cdd-c/
+/c-orm/
+/c-abstract-http/
+/c-rest-framework/
+/c-fs/
+/c89stringutils/
+/c-str-span/
+/greatest/
+
+# ------------------------------------------------------------------------------
+# 3. Fortran Compilers, Modules, Package Manager (fpm) & Runtime Artifacts
+# ------------------------------------------------------------------------------
+# Compiled module & submodule interface files
+*.mod
+*.smod
+*.mod0
+*.rmod
+*__genmod.f90
+*__genmod.mod
+
+# Fortran Package Manager (fpm)
+.fpm/
+fpm-scratch/
+build-fpm/
+
+# Preprocessed Fortran, f2c, assembly, LLVM IR & compiler optimization reports
+*.i
+*.i90
+*.f2c.c
+*.lst
+*.lis
+*.optrpt
+*.su
+*.s
+*.S
+*.bc
+*.ll
+
+# Unconnected Fortran scratch/unit files
+fort.[0-9]*
+
+# Standalone CLI executable if staged at subproject root
+/cdd-fortran/cdd-fortran
+
+# ------------------------------------------------------------------------------
+# 4. ISO C89 & Fortran Compiled Objects, Libraries, Executables & Debug Symbols
+# ------------------------------------------------------------------------------
+*.o
+*.obj
+*.lo
+*.la
+*.lai
+*.ko
+*.elf
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.def
+*.exp
+*.ilk
+*.exe
+*.out
+*.app
+*.pdb
+*.idb
+*.ipdb
+*.iobj
+*.pch
+*.gch
+*.dSYM/
+*.d
+*.map
+*.sym
+
+# ------------------------------------------------------------------------------
+# 5. Generated API Documentation & Static Analysis Caches
+# (NOTE: Do not ignore `docs/` globally — fortran-orm/docs/ and
+#  fortran-serde/docs/ contain tracked Markdown documentation.)
+# ------------------------------------------------------------------------------
+docs/html/
+docs/xml/
+docs/latex/
+docs/man/
+docs/rtf/
+docs/doxygen/
+docs/ford/
+doc/html/
+doc/xml/
+doc/latex/
+doc/man/
+doc/rtf/
+doxygen_sqlite3.db
+doxygen_objdb_*.tmp
+doxygen_entrydb_*.tmp
+cppcheck-report*.xml
+cppcheck-build-dir/
+scan-build-*/
+plist/
+
+# ------------------------------------------------------------------------------
+# 6. Code Coverage, Profiling, Sanitizers & Crash Dumps
+# ------------------------------------------------------------------------------
+*.gcno
+*.gcda
+*.gcov
+*.gcov.json.gz
+*.profraw
+*.profdata
+default.profraw
+*.info
+coverage.info
+raw.info
+lcov.info
+coverage/
+coverage-html/
+htmlcov/
+lcov-report/
+.coverage
+.coverage.*
+coverage*.xml
+coverage*.json
+coverage*.txt
+
+# Profilers, Valgrind & sanitizers
+gmon.out
+perf.data
+perf.data.old
+callgrind.out.*
+cachegrind.out.*
+massif.out.*
+helgrind.out.*
+vgcore.*
+asan.log*
+ubsan.log*
+lsan.log*
+tsan.log*
+msan.log*
+valgrind*.xml
+valgrind*.log
+
+# Core dumps (anchored / explicit so tracked `cdd-fortran/src/core/` is safe)
+/core
+core.[0-9]*
+*.core
+*.stackdump
+*.dmp
+*.mdmp
+hs_err_pid*
+
+# ------------------------------------------------------------------------------
+# 7. Test Databases, Scratch Files, Release Archives & Checksums
+# ------------------------------------------------------------------------------
+*.db
+*.db-journal
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-shm
+*.sqlite3-wal
+
+*.tmp
+*.tmp.*
+*.temp
+*.bak
+*.orig
+*.rej
+*.log
+*~
+
+# Packaged release archives, installers & checksums
+*.tar
+*.tar.gz
+*.tgz
+*.tar.bz2
+*.tbz2
+*.tar.xz
+*.txz
+*.tar.zst
+*.zip
+*.7z
+*.whl
+*.deb
+*.rpm
+*.apk
+*.dmg
+*.pkg
+*.msi
+*.msix
+*.cab
+*.sha256
+*.sha512
+*.sig
+*.asc
+SHA256SUMS*
+SHA512SUMS*
+checksums.txt
+
+# ------------------------------------------------------------------------------
+# 8. Python Tooling, Linters, Virtual Environments & Pre-Commit Caches
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+.ENV/
+.python-version
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+.hypothesis/
+.tox/
+.nox/
+.eggs/
+*.egg-info/
+.pre-commit-cache/
+node_modules/
+npm-debug.log*
+
+# ------------------------------------------------------------------------------
+# 9. Local Environment & Secrets
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+.direnv/
+.tool-versions
+
+# ------------------------------------------------------------------------------
+# 10. Operating System Metadata
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.DS_Store?
+.AppleDouble
+.LSOverride
+._*
+.DocumentRevisions-V100
+.fseventsd
+.Spotlight-V100
+.TemporaryItems
+.Trashes
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+.AppleDB
+.AppleDesktop
+Network Trash Folder
+Temporary Items
+.apdisk
+Icon?
+
+# Linux
+.directory
+.Trash-*
+.fuse_hidden*
+.nfs*
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+[Dd]esktop.ini
+$RECYCLE.BIN/
+*.lnk
+
+# ------------------------------------------------------------------------------
+# 11. Editors, IDEs, Language Servers & Tag Indexes
+# ------------------------------------------------------------------------------
+# Fortran Language Server & clangd caches
+.fortls_cache/
+.cache/
+.clangd/
+.ccls-cache/
+
+# VS Code / Cursor / Windsurf / VSCodium
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.history/
+
+# JetBrains IDEs (CLion, PyCharm, IntelliJ, Fleet)
+.idea/
+*.iml
+*.ipr
+*.iws
+
+# Vim / Neovim
+[._]*.s[a-v][a-z]
+!*.svg
+[._]*.sw[a-p]
+[._]s[a-rt-v][a-z]
+[._]ss[a-gi-z]
+[._]sw[a-p]
+*.un~
+Session.vim
+Sessionx.vim
+.netrwhist
+
+# Emacs
+.#*
+#*#
+/.emacs.desktop
+/.emacs.desktop.lock
+*.elc
+auto-save-list/
+tramp
+
+# Sublime Text / Zed / Eclipse / Xcode / Visual Studio
+*.sublime-project
+*.sublime-workspace
+.zed/
+.project
+.cproject
+.settings/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+.vs/
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+
+# ctags / etags / GNU Global / cscope
+tags
+TAGS
+!tags/
+!TAGS/
+GTAGS
+GRTAGS
+GPATH
+GSYMS
+cscope.files
+cscope.out
+cscope.in.out
+cscope.po.out
