@@ -133,7 +133,9 @@ CONTAINS
           F_C_STRING(bearer_token, ASIS=.TRUE.))
       err = fah03_from_code(rc, 'fah23_get%bearer')
     END IF
-    IF (err%is_ok()) err = cli%send(req, res)
+    IF (err%is_ok()) THEN
+      err = cli%send(req, res)
+    END IF
   END FUNCTION fah23_get
 
   !> @brief Execute an ergonomic one-shot HTTP POST request using
@@ -163,8 +165,12 @@ CONTAINS
           F_C_STRING('Content-Type'), F_C_STRING(content_type))
       err = fah03_from_code(rc, 'fah23_post%add_header')
     END IF
-    IF (err%is_ok()) err = req%set_body_text(body)
-    IF (err%is_ok()) err = cli%send(req, res)
+    IF (err%is_ok()) THEN
+      err = req%set_body_text(body)
+    END IF
+    IF (err%is_ok()) THEN
+      err = cli%send(req, res)
+    END IF
   END FUNCTION fah23_post
 
 END MODULE fah_f2023_mod

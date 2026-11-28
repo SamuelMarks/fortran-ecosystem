@@ -6,6 +6,7 @@
  */
 
 /* clang-format off */
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -167,6 +168,14 @@ static int test_read_chunk(const int *uid, char *buf, const int *cap,
     *out_written = -1;
     return 1;
   }
+  if (*uid == -98) {
+    *out_written = -1;
+    return 0;
+  }
+  if (*uid == -97) {
+    *out_written = *cap + 5;
+    return 0;
+  }
   if (g_cb_hits == 0 && *cap >= 4) {
     memcpy(buf, "DATA", 4u);
     *out_written = 4;
@@ -227,7 +236,7 @@ static int test_timer_cb(const int *loop_h, const int *tid, const int *uid) {
   (void)tid;
   g_cb_hits += *uid;
   FAH_IGNORE_RC(fah_loop_drive(*loop_h, 2));
-  return 0;
+  return (*uid == -99) ? 1 : 0;
 }
 
 static int test_task_cb(const int *uid) {
@@ -235,7 +244,7 @@ static int test_task_cb(const int *uid) {
     FAH_IGNORE_RC(fah_coro_op(0, 1, NULL));
   }
   g_cb_hits += *uid;
-  return 0;
+  return (*uid == -99) ? 1 : 0;
 }
 
 static int test_actor_cb(const int *self_h, const int *mtype, const int *mval,
@@ -244,7 +253,7 @@ static int test_actor_cb(const int *self_h, const int *mtype, const int *mval,
   (void)mtype;
   (void)sh;
   g_cb_hits += (*mval + *uid);
-  return 0;
+  return (*uid == -99) ? 1 : 0;
 }
 
 /* --- Sub-suites --- */
@@ -327,6 +336,8 @@ static void test_errors_and_registry(void) {
   ASSERT_TRUE(fah_handle_active_count() == 0u);
   ASSERT_TRUE(fah_handle_register(FAH_TAG_NONE, &dummy_val, &h) ==
               FAH_ERR_INVAL);
+  ASSERT_TRUE(fah_handle_register((fah_handle_tag_t)99, &dummy_val, &h) ==
+              FAH_ERR_INVAL);
   ASSERT_TRUE(fah_handle_register(FAH_TAG_CLIENT, NULL, &h) == FAH_ERR_INVAL);
   ASSERT_TRUE(fah_handle_register(FAH_TAG_CLIENT, &dummy_val, NULL) ==
               FAH_ERR_INVAL);
@@ -335,9 +346,34 @@ static void test_errors_and_registry(void) {
   ASSERT_TRUE(fah_handle_get_tag(1, NULL) == FAH_ERR_INVAL);
   ASSERT_TRUE(fah_handle_resolve(0, FAH_TAG_CLIENT, &out) ==
               FAH_ERR_NULL_HANDLE);
+  ASSERT_TRUE(fah_handle_resolve(1, FAH_TAG_CLIENT, &out) ==
+              FAH_ERR_STALE_HANDLE);
   ASSERT_TRUE(fah_handle_resolve(9999, FAH_TAG_CLIENT, &out) ==
               FAH_ERR_STALE_HANDLE);
+  ASSERT_TRUE(fah_handle_resolve((int)(1u << 17u), FAH_TAG_CLIENT, &out) ==
+              FAH_ERR_STALE_HANDLE);
+  ASSERT_TRUE(
+      fah_handle_resolve(
+          (int)((1u << 17u) | ((unsigned int)FAH_HANDLE_MAX_SLOTS + 5u)),
+          FAH_TAG_CLIENT, &out) == FAH_ERR_STALE_HANDLE);
   ASSERT_TRUE(fah_handle_get_tag(0, &tag) == FAH_ERR_NULL_HANDLE);
+  {
+    fah_handle_t h_old = 0, h_new = 0, h_forged;
+    ASSERT_TRUE(fah_handle_register(FAH_TAG_CLIENT, &dummy_val, &h_old) ==
+                FAH_OK);
+    h_forged = (fah_handle_t)(((unsigned int)h_old & 0x03FFFFFFu) |
+                              ((unsigned int)FAH_TAG_REQUEST << 26u));
+    ASSERT_TRUE(fah_handle_resolve(h_forged, FAH_TAG_REQUEST, &out) ==
+                FAH_ERR_BAD_HANDLE_TAG);
+    ASSERT_TRUE(fah_handle_unregister(h_forged, FAH_TAG_REQUEST, &out) ==
+                FAH_ERR_BAD_HANDLE_TAG);
+    ASSERT_TRUE(fah_handle_unregister(h_old, FAH_TAG_CLIENT, &out) == FAH_OK);
+    ASSERT_TRUE(fah_handle_register(FAH_TAG_CLIENT, &dummy_val, &h_new) ==
+                FAH_OK);
+    ASSERT_TRUE(fah_handle_resolve(h_old, FAH_TAG_CLIENT, &out) ==
+                FAH_ERR_STALE_HANDLE);
+    ASSERT_TRUE(fah_handle_unregister(h_new, FAH_TAG_CLIENT, &out) == FAH_OK);
+  }
 
   /* Cycle generation counter > 512 times to test 9-bit wrap skipping 0 */
   for (i = 0; i < 520; i++) {
@@ -384,7 +420,14 @@ static void test_codecs_cfi_and_callbacks(void) {
   void *owned = NULL;
 
   ASSERT_TRUE(fah_icodes_to_cstr(icodes, 3, NULL) == FAH_ERR_INVAL);
+  ASSERT_TRUE(fah_icodes_to_cstr(icodes, -1, &cs) == FAH_ERR_INVALID_SLICE);
   ASSERT_TRUE(fah_icodes_to_cstr(NULL, 1, &cs) == FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_icodes_to_cstr(NULL, 0, &cs) == FAH_OK);
+  fah_free(cs);
+  {
+    int neg_ic[1] = {-5};
+    ASSERT_TRUE(fah_icodes_to_cstr(neg_ic, 1, &cs) == FAH_ERR_HOLLERITH_DECODE);
+  }
   ASSERT_TRUE(fah_icodes_to_cstr(icodes, 4, &cs) == FAH_ERR_HOLLERITH_DECODE);
   ASSERT_TRUE(fah_icodes_to_cstr(icodes, 3, &cs) == FAH_OK);
   ASSERT_TRUE(strcmp(cs, "ABC") == 0);
@@ -392,16 +435,29 @@ static void test_codecs_cfi_and_callbacks(void) {
   fah_oom_set_fail_after(1);
   ASSERT_TRUE(fah_icodes_to_cstr(icodes, 3, &cs) == FAH_ERR_NOMEM);
 
+  ASSERT_TRUE(fah_cbytes_to_icodes("A", 1u, out_ic, -1, &actual) ==
+              FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_icodes(NULL, 2u, out_ic, 2, &actual) ==
+              FAH_ERR_INVALID_SLICE);
   ASSERT_TRUE(fah_cbytes_to_icodes("ABCD", 4u, NULL, 2, &actual) ==
               FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_icodes("", 0u, NULL, 0, &actual) == FAH_OK);
   ASSERT_TRUE(fah_cbytes_to_icodes("ABCD", 4u, out_ic, 2, &actual) ==
               FAH_ERR_BUF_TOO_SMALL);
   ASSERT_TRUE(fah_cbytes_to_icodes("AB", 2u, out_ic, 4, NULL) == FAH_OK);
 
   ASSERT_TRUE(fah_hollerith4_to_cstr(NULL, 2, NULL) == FAH_ERR_INVAL);
+  ASSERT_TRUE(fah_hollerith4_to_cstr(hwords, -1, &cs) == FAH_ERR_INVALID_SLICE);
   ASSERT_TRUE(fah_hollerith4_to_cstr(NULL, 2, &cs) == FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_hollerith4_to_cstr(NULL, 0, &cs) == FAH_OK);
+  fah_free(cs);
+  ASSERT_TRUE(fah_cbytes_to_hollerith4("A", 1u, hwords, -1, &actual) ==
+              FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_hollerith4(NULL, 2u, hwords, 2, &actual) ==
+              FAH_ERR_INVALID_SLICE);
   ASSERT_TRUE(fah_cbytes_to_hollerith4("HELLO", 5u, NULL, 1, &actual) ==
               FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_hollerith4("", 0u, NULL, 0, NULL) == FAH_OK);
   ASSERT_TRUE(fah_cbytes_to_hollerith4("HELLO", 5u, hwords, 1, &actual) ==
               FAH_ERR_BUF_TOO_SMALL);
   ASSERT_TRUE(fah_cbytes_to_hollerith4("HELLO", 5u, hwords, 2, &actual) ==
@@ -422,16 +478,31 @@ static void test_codecs_cfi_and_callbacks(void) {
   fah_oom_reset();
   ASSERT_TRUE(fah_cbytes_to_fstr(NULL, 2u, fbuf, 4u, &sz, 1) ==
               FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_fstr("ab", 2u, NULL, 4u, &sz, 1) ==
+              FAH_ERR_INVALID_SLICE);
+  ASSERT_TRUE(fah_cbytes_to_fstr("ab", 2u, NULL, 0u, &sz, 1) ==
+              FAH_ERR_BUF_TOO_SMALL);
   ASSERT_TRUE(fah_cbytes_to_fstr("hi", 2u, fbuf, 8u, &sz, 1) == FAH_OK);
   ASSERT_TRUE(fah_cbytes_to_fstr("0123456789", 10u, fbuf, 4u, NULL, 0) ==
               FAH_ERR_BUF_TOO_SMALL);
 
   /* CFI descriptor unit tests (contiguous + strided + error branches) */
   ASSERT_TRUE(fah_cfi_extract_bytes(NULL, NULL, &sz, &owned) == FAH_ERR_INVAL);
+  ASSERT_TRUE(fah_cfi_extract_bytes(NULL, &bytes, NULL, &owned) ==
+              FAH_ERR_INVAL);
+  ASSERT_TRUE(fah_cfi_extract_bytes(NULL, &bytes, &sz, NULL) == FAH_ERR_INVAL);
   ASSERT_TRUE(fah_cfi_extract_bytes(NULL, &bytes, &sz, &owned) ==
               FAH_ERR_CFI_DESCRIPTOR);
   memset(&cfi_box, 0, sizeof(cfi_box));
+  ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
+              FAH_ERR_CFI_DESCRIPTOR);
   cfi_box.hdr.version = FAH_CFI_VERSION;
+  cfi_box.hdr.rank = -1;
+  ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
+              FAH_ERR_CFI_DESCRIPTOR);
+  cfi_box.hdr.rank = FAH_CFI_MAX_RANK + 1;
+  ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
+              FAH_ERR_CFI_DESCRIPTOR);
   cfi_box.hdr.rank = 0;
   cfi_box.hdr.elem_len = 1u;
   ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
@@ -452,6 +523,18 @@ static void test_codecs_cfi_and_callbacks(void) {
               FAH_OK);
   ASSERT_TRUE(sz == 4u && owned != NULL);
   fah_free(owned);
+  /* Reverse-strided 1D slice (e.g. arr(2:1:-1), sm < 0) */
+  cfi_box.hdr.base_addr = &mat[1];
+  cfi_box.hdr.rank = 1;
+  cfi_box.hdr.dim[0].extent = 2;
+  cfi_box.hdr.dim[0].sm = -1;
+  ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
+              FAH_OK);
+  ASSERT_TRUE(sz == 2u && owned != NULL);
+  fah_free(owned);
+  cfi_box.hdr.base_addr = mat;
+  cfi_box.hdr.rank = 2;
+  cfi_box.hdr.dim[0].sm = 2;
   fah_oom_set_fail_after(1);
   ASSERT_TRUE(fah_cfi_extract_bytes(&cfi_box.hdr, &bytes, &sz, &owned) ==
               FAH_ERR_NOMEM);
@@ -481,10 +564,23 @@ static void test_codecs_cfi_and_callbacks(void) {
 
   ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(NULL, "a", 1u) ==
               FAH_ERR_CFI_DESCRIPTOR);
+  cfi_box.hdr.version = 0;
+  ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(&cfi_box.hdr, "a", 1u) ==
+              FAH_ERR_CFI_DESCRIPTOR);
+  cfi_box.hdr.version = FAH_CFI_VERSION;
+  cfi_box.hdr.rank = 2;
+  ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(&cfi_box.hdr, "a", 1u) ==
+              FAH_ERR_CFI_DESCRIPTOR);
   cfi_box.hdr.rank = 1;
+  cfi_box.hdr.attribute = 0;
+  ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(&cfi_box.hdr, "a", 1u) ==
+              FAH_ERR_CFI_DESCRIPTOR);
+  cfi_box.hdr.attribute = FAH_CFI_ATTRIBUTE_ALLOCATABLE;
+  cfi_box.hdr.elem_len = 2u;
+  ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(&cfi_box.hdr, "a", 1u) ==
+              FAH_ERR_CFI_DESCRIPTOR);
   cfi_box.hdr.elem_len = 1u;
   cfi_box.hdr.type = 1;
-  cfi_box.hdr.attribute = FAH_CFI_ATTRIBUTE_ALLOCATABLE;
   cfi_box.hdr.base_addr = NULL;
   ASSERT_TRUE(fah_cfi_populate_allocatable_bytes(&cfi_box.hdr, NULL, 2u) ==
               FAH_ERR_INVALID_SLICE);
@@ -534,7 +630,18 @@ static void test_codecs_cfi_and_callbacks(void) {
     memset(&rctx, 0, sizeof(rctx));
     ASSERT_TRUE(fah_trampoline_on_progress(1u, 2u, &rctx) ==
                 C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_on_chunk(&rctx, NULL, 0u) ==
+                C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, NULL, 8u, &uout) ==
+                C_ABSTRACT_HTTP_ERR_INVAL);
+    ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, ubuf, 8u, NULL) ==
+                C_ABSTRACT_HTTP_ERR_INVAL);
+    ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, ubuf, 8u, &uout) ==
+                C_ABSTRACT_HTTP_ERR_INVAL);
     rctx.on_chunk = test_on_chunk;
+    rctx.on_chunk_uid = 1;
+    ASSERT_TRUE(fah_trampoline_on_chunk(&rctx, NULL, 0u) ==
+                C_ABSTRACT_HTTP_SUCCESS);
     rctx.on_chunk_uid = -99;
     rctx.poll_queue_h = qh;
     ASSERT_TRUE(fah_trampoline_on_chunk(&rctx, "a", 1u) ==
@@ -543,21 +650,39 @@ static void test_codecs_cfi_and_callbacks(void) {
     rctx.read_chunk_uid = -99;
     ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, ubuf, 8u, &uout) ==
                 C_ABSTRACT_HTTP_ERR_CANCELED);
+    rctx.read_chunk_uid = -98;
+    ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, ubuf, 8u, &uout) ==
+                C_ABSTRACT_HTTP_ERR_CANCELED);
+    rctx.read_chunk_uid = -97;
+    ASSERT_TRUE(fah_trampoline_read_chunk(&rctx, ubuf, 8u, &uout) ==
+                C_ABSTRACT_HTTP_ERR_CANCELED);
     rctx.on_progress = test_on_prog;
+    rctx.on_progress_uid = 1;
+    ASSERT_TRUE(fah_trampoline_on_progress(((size_t)INT_MAX) + 10u, 2u,
+                                           &rctx) == C_ABSTRACT_HTTP_SUCCESS);
     rctx.on_progress_uid = -99;
     ASSERT_TRUE(fah_trampoline_on_progress(1u, 2u, &rctx) ==
                 C_ABSTRACT_HTTP_ERR_CANCELED);
 
     memset(&wctx, 0, sizeof(wctx));
     memset(&wev, 0, sizeof(wev));
+    ASSERT_TRUE(fah_trampoline_ws_on_msg(NULL, &wctx) ==
+                C_ABSTRACT_HTTP_ERR_INVAL);
+    ASSERT_TRUE(fah_trampoline_ws_on_msg(&wev, &wctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_ws_on_err(-3, &wctx) == C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_ws_on_close(1000, &wctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
+    wctx.on_msg = test_ws_msg;
+    wctx.user_id = 1;
+    ASSERT_TRUE(fah_trampoline_ws_on_msg(&wev, &wctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
     wev.opcode = C_ABSTRACT_HTTP_WS_OPCODE_TEXT;
     wev.payload = (const unsigned char *)"m";
     wev.payload_len = 1u;
     wev.is_fin = 1;
-    wctx.on_msg = test_ws_msg;
     wctx.on_err = test_ws_err;
     wctx.on_close = test_ws_cls;
-    wctx.user_id = 1;
     wctx.poll_queue_h = qh;
     ASSERT_TRUE(fah_trampoline_ws_on_msg(&wev, &wctx) ==
                 C_ABSTRACT_HTTP_SUCCESS);
@@ -574,15 +699,25 @@ static void test_codecs_cfi_and_callbacks(void) {
 
     memset(&sctx, 0, sizeof(sctx));
     memset(&sev, 0, sizeof(sev));
+    ASSERT_TRUE(fah_trampoline_sse_on_evt(NULL, &sctx) ==
+                C_ABSTRACT_HTTP_ERR_INVAL);
+    ASSERT_TRUE(fah_trampoline_sse_on_evt(&sev, &sctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_sse_on_err(-3, &sctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
+    ASSERT_TRUE(fah_trampoline_sse_on_close(&sctx) == C_ABSTRACT_HTTP_SUCCESS);
+    sctx.on_evt = test_sse_evt;
+    sctx.user_id = 1;
+    sctx.poll_queue_h = qh;
+    /* Null id/event/data fields exercise default "" / "message" fallbacks */
+    ASSERT_TRUE(fah_trampoline_sse_on_evt(&sev, &sctx) ==
+                C_ABSTRACT_HTTP_SUCCESS);
     sev.id = "1";
     sev.event = "ev";
     sev.data = "d";
     sev.data_len = 1u;
-    sctx.on_evt = test_sse_evt;
     sctx.on_err = test_sse_err;
     sctx.on_close = test_sse_cls;
-    sctx.user_id = 1;
-    sctx.poll_queue_h = qh;
     ASSERT_TRUE(fah_trampoline_sse_on_evt(&sev, &sctx) ==
                 C_ABSTRACT_HTTP_SUCCESS);
     ASSERT_TRUE(fah_trampoline_sse_on_err(-3, &sctx) ==
@@ -1031,6 +1166,10 @@ static void test_bridge_and_fortran_entries(int port) {
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_poll_queue_pop(q_v, NULL, &n1, sbuf1, 8u, &sz, sbuf2, 8u,
                                    &sz2) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_poll_queue_pop(q_v, &n1, NULL, sbuf1, 8u, &sz, sbuf2, 8u,
+                                   &sz2) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_poll_queue_pop(q_v, &n1, &n2, sbuf1, 8u, NULL, sbuf2, 8u,
+                                   NULL) == FAH_OK);
     ASSERT_TRUE(fah_poll_queue_pop(0, &n1, &n2, sbuf1, 8u, &sz, sbuf2, 8u,
                                    &sz2) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_poll_queue_push(q_v, FAH_POLL_SSE_EVT, 0, "long_evt", "d",
@@ -1046,12 +1185,26 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_config_destroy(0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_config_set_timeouts(cfg_h, -1L, 0L, 0L, 0L) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_config_set_timeouts(cfg_h, 0L, -1L, 0L, 0L) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_config_set_timeouts(cfg_h, 0L, 0L, -1L, 0L) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_config_set_timeouts(cfg_h, 0L, 0L, 0L, -1L) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_config_set_timeouts(0, 1L, 0L, 0L, 0L) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_config_set_tls_flags(0, 0, 0, 0, 0) == FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_config_set_versions_and_retry(cfg_h, 0u, 0u, 1, -1) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_config_set_versions_and_retry(cfg_h, 0u, 0u, 1, 99) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_config_set_versions_and_retry(0, 0u, 0u, 1, 0) ==
                 FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_config_set_modality_and_pool(cfg_h, -1, 0u, 0u, 0, 0L,
+                                                 0u) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_config_set_modality_and_pool(cfg_h, 99, 0u, 0u, 0, 0L,
+                                                 0u) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_config_set_modality_and_pool(cfg_h, 0, 0u, 0u, 0, -1L,
                                                  0u) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_config_set_modality_and_pool(0, 0, 0u, 0u, 0, 0L, 0u) ==
                 FAH_ERR_NULL_HANDLE);
@@ -1094,6 +1247,7 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_headers_destroy(0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_headers_create(&th) == FAH_OK);
     ASSERT_TRUE(fah_headers_add(th, NULL, "v") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_headers_add(th, "k", NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_headers_add(0, "k", "v") == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_headers_get(th, NULL, buf, sizeof(buf), &sz, 0) ==
                 FAH_ERR_INVAL);
@@ -1119,6 +1273,7 @@ static void test_bridge_and_fortran_entries(int port) {
                                          sizeof(buf), &sz,
                                          0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_cookie_jar_set(th, NULL, "v") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_cookie_jar_set(th, "k", NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_cookie_jar_set(0, "k", "v") == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_cookie_jar_get(th, NULL, buf, sizeof(buf), &sz, 0) ==
                 FAH_ERR_INVAL);
@@ -1135,14 +1290,18 @@ static void test_bridge_and_fortran_entries(int port) {
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_request_create(&th) == FAH_ERR_NOMEM);
     ASSERT_TRUE(fah_request_destroy(0) == FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_request_set_target(req_h, 0, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_request_set_target(req_h, -1, "http://x") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_request_set_target(req_h, 99, "http://x") == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_request_set_target(0, 0, "http://x") ==
                 FAH_ERR_NULL_HANDLE);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_request_set_target(req_h, 0, "http://x") == FAH_ERR_NOMEM);
     ASSERT_TRUE(fah_request_add_header(req_h, NULL, "v") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_request_add_header(req_h, "k", NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_request_add_header(0, "k", "v") == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_request_set_body(req_h, NULL, 5u) == FAH_ERR_INVALID_SLICE);
+    ASSERT_TRUE(fah_request_set_body(req_h, "", 0u) == FAH_OK);
     ASSERT_TRUE(fah_request_set_body(0, "a", 1u) == FAH_ERR_NULL_HANDLE);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_request_set_body(req_h, "abc", 3u) == FAH_ERR_NOMEM);
@@ -1159,14 +1318,19 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_request_set_body(req_h, "owned2", 6u) == FAH_OK);
     ASSERT_TRUE(fah_request_add_part(req_h, "p", NULL, NULL, "x", 1u) ==
                 FAH_OK);
+    ASSERT_TRUE(fah_request_add_part(req_h, "p0", NULL, NULL, NULL, 0u) ==
+                FAH_OK);
     ASSERT_TRUE(fah_request_flatten_parts(req_h) == FAH_OK);
     ASSERT_TRUE(fah_request_set_body_cfi(req_h, NULL) ==
                 FAH_ERR_CFI_DESCRIPTOR);
     ASSERT_TRUE(fah_request_add_part(req_h, NULL, NULL, NULL, "x", 1u) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_request_add_part(req_h, "f", NULL, NULL, NULL, 2u) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_request_add_part(0, "f", NULL, NULL, "x", 1u) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_request_add_part_header(req_h, NULL, "v") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_request_add_part_header(req_h, "k", NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_request_add_part_header(0, "k", "v") ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_request_flatten_parts(0) == FAH_ERR_NULL_HANDLE);
@@ -1181,10 +1345,13 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_auth_basic(req_h, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_auth_basic(0, "t") == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_auth_basic_userpwd(req_h, NULL, "p") == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_auth_basic_userpwd(req_h, "u", NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_auth_basic_userpwd(0, "u", "p") == FAH_ERR_NULL_HANDLE);
 
     ASSERT_TRUE(fah_oauth2_grant(req_h, FAH_OAUTH2_PASSWORD, NULL, "u", "p",
                                  NULL, NULL, NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_oauth2_grant(req_h, FAH_OAUTH2_PASSWORD, "http://x", NULL,
+                                 "p", NULL, NULL, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_oauth2_grant(0, FAH_OAUTH2_CLIENT_CREDENTIALS, "http://x",
                                  "c", NULL, NULL, NULL,
                                  NULL) == FAH_ERR_NULL_HANDLE);
@@ -1197,8 +1364,22 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_oauth2_build_auth_url(NULL, "c", "code", NULL, NULL, NULL,
                                           NULL, NULL, buf, sizeof(buf), &sz,
                                           0) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_oauth2_build_auth_url("https://x", NULL, "code", NULL, NULL,
+                                          NULL, NULL, NULL, buf, sizeof(buf),
+                                          &sz, 0) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_oauth2_build_auth_url("https://x", "c", NULL, NULL, NULL,
+                                          NULL, NULL, NULL, buf, sizeof(buf),
+                                          &sz, 0) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_oauth2_localhost_intercept(0, NULL, sbuf1, 16u, &sz, sbuf2,
                                                16u, &sz2, 0) == FAH_ERR_INVAL);
+    fah_mock_set_oauth_env("GET /cb?code=onlycode HTTP/1.1\r\n\r\n");
+    ASSERT_TRUE(fah_oauth2_localhost_intercept(0, "OK", sbuf1, 2u, &sz, sbuf2,
+                                               16u, &sz2,
+                                               0) == FAH_ERR_BUF_TOO_SMALL);
+    fah_mock_set_oauth_env("GET /cb?error=access_denied HTTP/1.1\r\n\r\n");
+    ASSERT_TRUE(fah_oauth2_localhost_intercept(0, "OK", sbuf1, 16u, &sz, sbuf2,
+                                               16u, &sz2, 0) == FAH_OK);
+    fah_mock_set_oauth_env(NULL);
     ASSERT_TRUE(fah_oauth2_localhost_intercept((unsigned short)port, "OK",
                                                sbuf1, 16u, &sz, sbuf2, 16u,
                                                &sz2, 0) != FAH_OK);
@@ -1222,6 +1403,7 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_response_copy_body(0, buf, sizeof(buf), &sz, 0) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_response_body_ptr(res_live, NULL, &sz) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_response_body_ptr(res_live, &bptr, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_response_body_ptr(0, &bptr, &sz) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_response_body_cfi(0, NULL) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_response_get_header(res_live, NULL, buf, sizeof(buf), &sz,
@@ -1235,6 +1417,9 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_response_header_at(0, 0u, kbuf, sizeof(kbuf), &sz, vbuf,
                                        sizeof(vbuf), &sz2,
                                        0) == FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_response_header_at(res_live, 0u, kbuf, 1u, &sz, vbuf,
+                                       sizeof(vbuf), &sz2,
+                                       0) == FAH_ERR_BUF_TOO_SMALL);
     ASSERT_TRUE(fah_response_header_at(res_live, 999u, kbuf, sizeof(kbuf), &sz,
                                        vbuf, sizeof(vbuf), &sz2,
                                        0) == FAH_ERR_INVAL);
@@ -1250,6 +1435,8 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_multi_add(0, th2) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_multi_add(mh_v, 0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_multi_send(cli_h, mh_v, 0, NULL, 2u, &sz) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_multi_send(cli_h, mh_v, 0, fut2, 2u, NULL) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_multi_send(0, mh_v, 0, fut2, 2u, &sz) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_multi_send(cli_h, 0, 0, fut2, 2u, &sz) ==
@@ -1273,6 +1460,7 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_future_await(0, &xerr) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_future_cancel(0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_future_poll(fut2[0], NULL, &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_future_poll(fut2[0], &n1, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_future_poll(0, &n1, &n2) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_future_take_response(fut2[0], NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_future_take_response(0, &th) == FAH_ERR_NULL_HANDLE);
@@ -1312,7 +1500,10 @@ static void test_bridge_and_fortran_entries(int port) {
                                      0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_ws_async_connect(cli_h, loop_v, req_h, NULL, NULL, NULL, 0,
                                      999999) == FAH_ERR_STALE_HANDLE);
+    FAH_IGNORE_RC(
+        fah_ws_async_connect(cli_h, loop_v, req_h, NULL, NULL, NULL, 0, 0));
     ASSERT_TRUE(fah_ws_send(req_h, 1, NULL, 5u, 0) == FAH_ERR_INVALID_SLICE);
+    FAH_IGNORE_RC(fah_ws_send(req_h, 1, NULL, 0u, 0));
     ASSERT_TRUE(fah_ws_send(0, 1, "x", 1u, 0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_ws_close(0, 1000) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_ws_free(0) == FAH_ERR_NULL_HANDLE);
@@ -1333,11 +1524,14 @@ static void test_bridge_and_fortran_entries(int port) {
                                        0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_sse_async_register(cli_h, loop_v, req_h, NULL, NULL, NULL,
                                        0, 999999) == FAH_ERR_STALE_HANDLE);
+    FAH_IGNORE_RC(
+        fah_sse_async_register(cli_h, loop_v, req_h, NULL, NULL, NULL, 0, 0));
     ASSERT_TRUE(fah_sse_free(0) == FAH_ERR_NULL_HANDLE);
 
     /* Modality negative & OOM paths */
     ASSERT_TRUE(fah_loop_create(0, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_loop_create(-1, &th) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_loop_create(99, &th) == FAH_ERR_INVAL);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_loop_create(0, &th) == FAH_ERR_NOMEM);
     ASSERT_TRUE(fah_loop_create(2, &th) != FAH_OK);
@@ -1346,8 +1540,15 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_loop_drive(0, 0) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_loop_drive(loop_v, 99) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_loop_add_timer(loop_v, 1L, NULL, 0, &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_loop_add_timer(loop_v, 1L, test_timer_cb, 0, NULL) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_loop_add_timer(loop_v, -1L, test_timer_cb, 0, &n1) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_loop_add_timer(0, 1L, test_timer_cb, 0, &n1) ==
                 FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_loop_add_timer(loop_v, 1L, test_timer_cb, -99, &n1) ==
+                FAH_OK);
+    FAH_IGNORE_RC(fah_loop_drive(loop_v, 1));
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_loop_add_timer(loop_v, 1L, test_timer_cb, 0, &n1) ==
                 FAH_ERR_NOMEM);
@@ -1372,10 +1573,12 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_cond_op(&cnd_v, 99) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_cond_op(&cnd_v, 3) == FAH_OK);
 
+    ASSERT_TRUE(fah_pool_create(1u, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_pool_create(0u, &th) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_pool_create(1u, &pool_v) == FAH_OK);
     ASSERT_TRUE(fah_pool_submit(pool_v, NULL, 0) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_pool_submit(0, test_task_cb, 0) == FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(fah_pool_submit(pool_v, test_task_cb, -99) == FAH_OK);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_pool_submit(pool_v, test_task_cb, 0) == FAH_ERR_NOMEM);
     ASSERT_TRUE(fah_pool_destroy(0) == FAH_ERR_NULL_HANDLE);
@@ -1385,6 +1588,9 @@ static void test_bridge_and_fortran_entries(int port) {
     th = 0;
     ASSERT_TRUE(fah_tls_op(&th, 3, NULL) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_tls_op(&tls_v, 0, NULL) == FAH_OK);
+    /* Read & destroy TLS key with NULL stored pointer */
+    n1 = 77;
+    ASSERT_TRUE(fah_tls_op(&tls_v, 2, &n1) == FAH_OK && n1 == 0);
     ASSERT_TRUE(fah_tls_op(&tls_v, 1, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_tls_op(&th, 1, &n1) == FAH_ERR_NULL_HANDLE);
     fah_oom_set_fail_after(1);
@@ -1393,11 +1599,13 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_tls_op(&tls_v, 3, NULL) == FAH_OK);
 
     ASSERT_TRUE(fah_coro_create(0u, NULL, 0, &th) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_coro_create(0u, test_task_cb, 0, NULL) == FAH_ERR_INVAL);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_coro_create(0u, test_task_cb, 0, &th) == FAH_ERR_NOMEM);
     ASSERT_TRUE(fah_coro_op(0, 3, NULL) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_coro_op(0, 0, NULL) == FAH_ERR_NULL_HANDLE);
-    ASSERT_TRUE(fah_coro_create(0u, test_task_cb, 1, &coro_v) == FAH_OK);
+    ASSERT_TRUE(fah_coro_create(0u, test_task_cb, -99, &coro_v) == FAH_OK);
+    FAH_IGNORE_RC(fah_coro_op(coro_v, 0, NULL));
     ASSERT_TRUE(fah_coro_op(coro_v, 2, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_coro_op(coro_v, 99, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_coro_op(coro_v, 3, NULL) == FAH_OK);
@@ -1408,13 +1616,18 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_bus_create(&bus_live) == FAH_OK);
     ASSERT_TRUE(fah_actor_spawn(bus_live, NULL, test_actor_cb, 0, &th) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_actor_spawn(bus_live, "a", NULL, 0, &th) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_actor_spawn(bus_live, "a", test_actor_cb, 0, NULL) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(fah_actor_spawn(0, "a", test_actor_cb, 0, &th) ==
                 FAH_ERR_NULL_HANDLE);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(fah_actor_spawn(bus_live, "a", test_actor_cb, 0, &th) ==
                 FAH_ERR_NOMEM);
-    ASSERT_TRUE(fah_actor_spawn(bus_live, "live_act", test_actor_cb, 0, &th) ==
-                FAH_OK);
+    ASSERT_TRUE(fah_actor_spawn(bus_live, "live_act", test_actor_cb, -99,
+                                &th) == FAH_OK);
+    ASSERT_TRUE(fah_actor_send_int(bus_live, 0, th, 1, 1) == FAH_OK);
+    FAH_IGNORE_RC(fah_bus_process(bus_live, &n1));
     ASSERT_TRUE(fah_actor_send_int(0, 0, th, 1, 1) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(fah_actor_send_int(bus_live, 0, 0, 1, 1) ==
                 FAH_ERR_NULL_HANDLE);
@@ -1430,6 +1643,9 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_bus_destroy(0) == FAH_ERR_NULL_HANDLE);
 
     ASSERT_TRUE(fah_ipc_op(0, 0, NULL, 0u, NULL, 0u, NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_ipc_op(0, 0, NULL, 2u, sbuf1, 8u, NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_ipc_op(0, 0, "ab", 2u, NULL, 8u, NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(fah_ipc_op(0, 0, "abcd", 4u, sbuf1, 2u, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_ipc_op(1, th2, NULL, 0u, NULL, 0u, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(fah_ipc_op(1, 0, NULL, 0u, NULL, 0u, &n1) ==
                 FAH_ERR_NULL_HANDLE);
@@ -1504,24 +1720,60 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_bus_destroy(bus_live) == FAH_OK);
 
     /* Remaining fah_fortran_entries.c IH* & FH7* branches */
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqfr, IHPQFR)(NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(NULL, &n1, &n2, ibuf, &one,
                                               &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&q_v, &n1, &n2, ibuf, NULL,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&q_v, &n1, &n2, ibuf, &neg1,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&q_v, &n1, &n2, ibuf, &one,
+                                              NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&q_v, &n1, &n2, ibuf, &zero,
+                                              &n1) == FAH_OK);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&zero, &n1, &n2, ibuf, &one,
+                                              &n1) == FAH_ERR_NULL_HANDLE);
     fah_oom_set_fail_after(1);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihpqpp, IHPQPP)(&q_v, &n1, &n2, ibuf, &one,
                                               &n1) == FAH_ERR_NOMEM);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihcffr, IHCFFR)(NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(NULL, &one, &zero, &zero,
                                               &zero) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(&cfg_h, NULL, &zero, &zero,
+                                              &zero) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(&cfg_h, &one, NULL, &zero,
+                                              &zero) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(&cfg_h, &one, &zero, NULL,
+                                              &zero) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(&cfg_h, &one, &zero, &zero,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihcfst, IHCFST)(&zero, &one, &zero, &zero,
                                               &zero) == FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihclcr, IHCLCR)(NULL, &one, &n1) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihclcr, IHCLCR)(&zero, NULL, &n1) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihclfr, IHCLFR)(NULL) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqfr, IHRQFR)(NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrqtg, IHRQTG)(NULL, &zero, &zero, ok_ic,
                                               &two) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqtg, IHRQTG)(&th2, NULL, &zero, ok_ic, &two) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqtg, IHRQTG)(&th2, &zero, NULL, ok_ic, &two) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqtg, IHRQTG)(&th2, &zero, &zero, ok_ic,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(
         FAH_FC_GLOBAL(ihrqtg, IHRQTG)(&th2, &zero, &zero, bad_ic, &two) ==
         FAH_ERR_HOLLERITH_DECODE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrqhd, IHRQHD)(NULL, &zero, ok_ic, &two, ok_ic,
                                               &two) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqhd, IHRQHD)(&th2, NULL, ok_ic, &two, ok_ic,
+                                              &two) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqhd, IHRQHD)(&th2, &zero, ok_ic, NULL, ok_ic,
+                                              &two) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqhd, IHRQHD)(&th2, &zero, ok_ic, &two, ok_ic,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(
         FAH_FC_GLOBAL(ihrqhd, IHRQHD)(&th2, &zero, bad_ic, &two, ok_ic, &two) ==
         FAH_ERR_HOLLERITH_DECODE);
@@ -1530,34 +1782,81 @@ static void test_bridge_and_fortran_entries(int port) {
         FAH_ERR_HOLLERITH_DECODE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrqbd, IHRQBD)(NULL, &zero, ok_ic, &two) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqbd, IHRQBD)(&th2, NULL, ok_ic, &two) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqbd, IHRQBD)(&th2, &zero, ok_ic, NULL) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqbd, IHRQBD)(&th2, &zero, ok_ic, &neg1) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrqbd, IHRQBD)(&th2, &zero, bad_ic, &two) ==
                 FAH_ERR_HOLLERITH_DECODE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrqcb, IHRQCB)(NULL, &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrqcb, IHRQCB)(&th2, NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihsend, IHSEND)(NULL, &th2, &n1) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihsend, IHSEND)(&cli_h, NULL, &n1) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrsin, IHRSIN)(NULL, &n1, &n2) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsin, IHRSIN)(&res_live, NULL, &n2) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsin, IHRSIN)(&res_live, &n1, NULL) ==
+                FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrsin, IHRSIN)(&zero, &n1, &n2) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrsbd, IHRSBD)(NULL, &zero, ibuf, &four, &n1) ==
                 FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsbd, IHRSBD)(&res_live, NULL, ibuf, &four,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsbd, IHRSBD)(&res_live, &zero, ibuf, NULL,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsbd, IHRSBD)(&res_live, &zero, ibuf, &four,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrsbd, IHRSBD)(&zero, &zero, ibuf, &four, &n1) ==
                 FAH_ERR_NULL_HANDLE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(NULL, &zero, ok_ic, &two, ibuf,
                                               &four, &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&res_live, NULL, ok_ic, &two,
+                                              ibuf, &four,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&res_live, &zero, ok_ic, NULL,
+                                              ibuf, &four,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&res_live, &zero, ok_ic, &two,
+                                              ibuf, NULL,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&res_live, &zero, ok_ic, &two,
+                                              ibuf, &four,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&res_live, &zero, bad_ic, &two,
                                               ibuf, &four,
                                               &n1) == FAH_ERR_HOLLERITH_DECODE);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihrshd, IHRSHD)(&zero, &zero, ok_ic, &two, ibuf,
                                               &four,
                                               &n1) == FAH_ERR_NULL_HANDLE);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihrsfr, IHRSFR)(NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, NULL, &zero, &one, &zero,
+                                              ok_ic, &two,
+                                              &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, NULL, &one, &zero,
+                                              ok_ic, &two,
+                                              &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &zero, NULL, &zero,
                                               ok_ic, &two,
                                               &q_v) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(NULL, &th2, &one, &one, &zero,
                                               ok_ic, &two,
                                               &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &one, &one, &zero,
+                                              ok_ic, &two,
+                                              NULL) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &two, &one, NULL,
                                               ok_ic, &two,
+                                              &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &two, &one, &zero,
+                                              ok_ic, NULL,
+                                              &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &two, &one, &zero,
+                                              ok_ic, &neg1,
                                               &q_v) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihwsop, IHWSOP)(&cli_h, &th2, &two, &one, &zero,
                                               bad_ic, &two, &q_v) ==
@@ -1567,12 +1866,127 @@ static void test_bridge_and_fortran_entries(int port) {
                                               &q_v) == FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(&cli_h, NULL, &zero, &one,
                                               &q_v) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(&cli_h, &th2, NULL, &one, &q_v) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(&cli_h, &th2, &zero, NULL,
+                                              &q_v) == FAH_OK);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(NULL, &th2, &one, &one, &q_v) ==
+                FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(&cli_h, &th2, &one, &one, NULL) ==
                 FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(ihsseo, IHSSEO)(&cli_h, &th2, &bad, &one, &q_v) ==
                 FAH_ERR_INVAL);
     ASSERT_TRUE(FAH_FC_GLOBAL(iherrc, IHERRC)(NULL, &cat, &rty, ibuf, &four,
                                               &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(iherrc, IHERRC)(&one, NULL, &rty, ibuf, &four,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(iherrc, IHERRC)(&one, &cat, NULL, ibuf, &four,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(iherrc, IHERRC)(&one, &cat, &rty, ibuf, NULL,
+                                              &n1) == FAH_ERR_INVAL);
+    ASSERT_TRUE(FAH_FC_GLOBAL(iherrc, IHERRC)(&one, &cat, &rty, ibuf, &four,
+                                              NULL) == FAH_ERR_INVAL);
+
+    FAH_FC_GLOBAL(fh7cfs, FH7CFS)(&cfg_h, &bad, "ua", &rc_i, 2u);
+    ASSERT_TRUE(rc_i == FAH_ERR_INVAL);
+    FAH_FC_GLOBAL(fh7cfg, FH7CFG)(&cfg_h, &four, &zero, &zero, &zero, &one,
+                                  &rc_i);
+    FAH_FC_GLOBAL(fh7hcj, FH7HCJ)(&zero, &two, "K", sbuf1, &n1, &rc_i, 1u, 64u);
+    ASSERT_TRUE(rc_i != 0);
+    {
+      int three = 3, twelve = 12, thirteen = 13, five = 5, six = 6, nine = 9,
+          fourteen = 14, sixteen = 16, seventeen = 17, twentyone = 21,
+          twentyfive = 25, twentysix = 26, thirty = 30, thirtyone = 31;
+      char big_ipc[140];
+      memset(big_ipc, 'A', sizeof(big_ipc));
+      FAH_FC_GLOBAL(fh7hcj, FH7HCJ)(&zero, &twelve, "K", sbuf1, &n1, &rc_i, 1u,
+                                    64u);
+      ASSERT_TRUE(rc_i != 0);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7hcj, FH7HCJ)(&zero, &three, "K", "V", &n1, &rc_i, 1u,
+                                    1u);
+      ASSERT_TRUE(rc_i == FAH_ERR_NOMEM);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7hcj, FH7HCJ)(&zero, &thirteen, "K", "V", &n1, &rc_i, 1u,
+                                    1u);
+      ASSERT_TRUE(rc_i == FAH_ERR_NOMEM);
+
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &four, &neg1, "abc", " ", " ", " ",
+                                    &rc_i, 3u, 1u, 1u, 1u);
+      ASSERT_TRUE(rc_i == FAH_ERR_INVALID_SLICE);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &four, &bad, "abc", " ", " ", " ",
+                                    &rc_i, 3u, 1u, 1u, 1u);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &five, &neg1, "p", "f", "t", "abc",
+                                    &rc_i, 1u, 1u, 1u, 3u);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &five, &bad, "p", "f", "t", "abc",
+                                    &rc_i, 1u, 1u, 1u, 3u);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &two, &zero, "K", "V", " ", " ",
+                                    &rc_i, 1u, 1u, 1u, 1u);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &five, &one, "p", "f", "t", "x",
+                                    &rc_i, 1u, 1u, 1u, 1u);
+      fah_oom_set_fail_after(3);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &five, &one, "p", "f", "t", "x",
+                                    &rc_i, 1u, 1u, 1u, 1u);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &six, &zero, "K", "V", " ", " ",
+                                    &rc_i, 1u, 1u, 1u, 1u);
+      fah_oom_set_fail_after(2);
+      FAH_FC_GLOBAL(fh7req, FH7REQ)(&th2, &eleven, &zero, "u", "p", " ", " ",
+                                    &rc_i, 1u, 1u, 1u, 1u);
+      for (step = 1; step <= 6; step++) {
+        fah_oom_set_fail_after(step);
+        FAH_FC_GLOBAL(fh7oa2, FH7OA2)(&th2, &four, "e", "1", "2", "3", "4", "5",
+                                      sbuf1, &n1, sbuf2, &n2, &rc_i, 1u, 1u, 1u,
+                                      1u, 1u, 1u, 64u, 64u);
+      }
+      fah_oom_reset();
+      FAH_FC_GLOBAL(fh7oa2, FH7OA2)(&th2, &zero, "e", "1", "2", "3", "4", "5",
+                                    sbuf1, &n1, sbuf2, &n2, &rc_i, 1u, 1u, 1u,
+                                    1u, 1u, 1u, 64u, 64u);
+      ASSERT_TRUE(rc_i == FAH_ERR_INVAL);
+      fah_oom_set_fail_after(1);
+      FAH_FC_GLOBAL(fh7res, FH7RES)(&res_live, &two, &zero, "K", sbuf2, &n1,
+                                    &n2, &rc_i, 1u, 64u);
+      fah_oom_set_fail_after(1);
+      FAH_FC_GLOBAL(fh7res, FH7RES)(&res_live, &five, &zero, "p", sbuf2, &n1,
+                                    &n2, &rc_i, 1u, 64u);
+      fah_oom_reset();
+      FAH_FC_GLOBAL(fh7mul, FH7MUL)(&cli_h, &zero, &four, &zero, fut2, &two,
+                                    &n1, &n2, &rc_i);
+      FAH_FC_GLOBAL(fh7mul, FH7MUL)(&cli_h, &zero, &nine, &zero, fut2, &two,
+                                    &n1, &n2, &rc_i);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&six, &zero, &zero, &zero, &zero, &zero,
+                                    sbuf1, NULL, &n1, &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&twelve, &n1, &zero, &zero, &zero, &zero,
+                                    sbuf1, NULL, &n1, &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&fourteen, &zero, &zero, &zero, &zero,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&sixteen, &n1, &zero, &four, &zero, &zero,
+                                    sbuf1, (void (*)(void))test_task_cb, &n1,
+                                    &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&seventeen, &n1, &zero, &three, &zero,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&seventeen, &zero, &zero, &three, &zero,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+      fah_oom_set_fail_after(1);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&twentyone, &zero, &zero, &zero, &zero,
+                                    &zero, "act", NULL, &n1, &rc_i, 3u);
+      fah_oom_reset();
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&twentyfive, &zero, &zero, &zero, &zero,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&twentysix, &zero, &zero, &zero, &zero,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+      fah_oom_set_fail_after(1);
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&thirty, &zero, &zero, &zero, &zero, &zero,
+                                    "ipc", NULL, &n1, &rc_i, 3u);
+      fah_oom_reset();
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&thirty, &zero, &zero, &zero, &zero, &zero,
+                                    big_ipc, NULL, &n1, &rc_i, sizeof(big_ipc));
+      FAH_FC_GLOBAL(fh7mod, FH7MOD)(&thirtyone, &zero, &zero, &zero, &one,
+                                    &zero, sbuf1, NULL, &n1, &rc_i, 4u);
+    }
 
     fah_oom_set_fail_after(1);
     FAH_FC_GLOBAL(fh7cfs, FH7CFS)(&cfg_h, &one, "ua", &rc_i, 2u);

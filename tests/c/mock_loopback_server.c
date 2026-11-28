@@ -17,6 +17,7 @@
 #include <sys/types.h>
 #include <time.h>
 #include <unistd.h>
+#include "fah_alloc.h"
 #include "fah_f77_strings.h"
 #include "fah_hollerith.h"
 #include "mock_loopback_server.h"
@@ -719,4 +720,21 @@ void FAH_FC_GLOBAL(fhmks7, FHMKS7)(const int *port, const char *path,
 
 void FAH_FC_GLOBAL(fhmkoa, FHMKOA)(int *out_port, int *out_err) {
   *out_err = fah_mock_spawn_oauth_redirect_client(out_port);
+}
+
+void fah_mock_set_oauth_env(const char *val) {
+  if (val != NULL) {
+    (void)setenv("CAH_OAUTH2_REDIRECT", val, 1);
+  } else {
+    (void)unsetenv("CAH_OAUTH2_REDIRECT");
+  }
+}
+
+int FAH_FC_GLOBAL(ihoom, IHOOM)(const int *fail_after) {
+  if (fail_after != NULL && *fail_after > 0) {
+    fah_oom_set_fail_after(*fail_after);
+  } else {
+    fah_oom_reset();
+  }
+  return 0;
 }

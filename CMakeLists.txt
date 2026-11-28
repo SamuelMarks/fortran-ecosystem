@@ -52,6 +52,13 @@ if(NOT TARGET c-abstract-http)
   endif()
 endif()
 
+if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND TARGET c-abstract-http)
+  # FSF GCC on macOS does not grant system-header immunity to Apple SDK
+  # .framework headers (which contain // comments and C99 variadic macros).
+  set_target_properties(c-abstract-http PROPERTIES C_EXTENSIONS ON)
+  target_compile_options(c-abstract-http PRIVATE -w)
+endif()
+
 # Generate compiler-detected Fortran <-> C name-mangling header
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/include")
 FortranCInterface_HEADER(
@@ -121,6 +128,7 @@ check_fortran_source_compiles(
 set(FAH_COVERAGE_C_FLAGS "")
 set(FAH_COVERAGE_F_FLAGS "")
 set(FAH_COVERAGE_LINK_FLAGS "")
+set(FAH_SANITIZER_C_FLAGS "")
 if(FAH_ENABLE_COVERAGE)
   set(FAH_COVERAGE_C_FLAGS -O0 -g --coverage)
   set(FAH_COVERAGE_F_FLAGS -O0 -g -fprofile-arcs -ftest-coverage)
@@ -128,7 +136,8 @@ if(FAH_ENABLE_COVERAGE)
 endif()
 
 if(FAH_USE_ASAN)
-  list(APPEND FAH_COVERAGE_C_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+  set(FAH_SANITIZER_C_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
+  list(APPEND FAH_COVERAGE_C_FLAGS ${FAH_SANITIZER_C_FLAGS})
   list(APPEND FAH_COVERAGE_F_FLAGS -fsanitize=address,undefined -fno-omit-frame-pointer)
   list(APPEND FAH_COVERAGE_LINK_FLAGS -fsanitize=address,undefined)
 endif()

@@ -117,7 +117,7 @@ CONTAINS
     END IF
     CALL fah90_client_destroy(cli%inner, e90)
     CALL fah95_from_f90_err(e90, err)
-    IF (err%code == FAH90_OK) cli%active = .FALSE.
+    cli%active = .FALSE.
   END SUBROUTINE fah95_client_close
 
   !> @brief Execute an HTTP GET and return status + body in Fortran 95.
@@ -155,9 +155,7 @@ CONTAINS
         CALL fah90_send(cli%inner, req, res, e90)
         IF (e90 == FAH90_OK) THEN
           CALL fah90_response_status(res, status_code, body_len, e90)
-          IF (e90 == FAH90_OK) THEN
-            CALL fah90_response_body(res, out_body, body_len, e90)
-          END IF
+          CALL fah90_response_body(res, out_body, body_len, e90)
           CALL fah90_response_destroy(res, e_tmp)
         END IF
       END IF

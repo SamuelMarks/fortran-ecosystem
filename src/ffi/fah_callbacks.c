@@ -7,6 +7,7 @@
 /* clang-format off */
 #include <limits.h>
 #include <stddef.h>
+#include <string.h>
 #include "fah_c_bridge.h"
 #include "fah_callbacks.h"
 /* clang-format on */
@@ -200,17 +201,11 @@ fah_trampoline_sse_on_evt(const struct c_abstract_http_sse_event *ev,
     const char *id_s = (ev->id != NULL) ? ev->id : "";
     const char *ev_s = (ev->event != NULL) ? ev->event : "message";
     const char *dt_s = (ev->data != NULL) ? ev->data : "";
-    int id_l = 0;
-    int ev_l = 0;
+    int id_l = fah_clamp_size_to_int(strlen(id_s));
+    int ev_l = fah_clamp_size_to_int(strlen(ev_s));
     int dt_l = fah_clamp_size_to_int(ev->data_len);
     int cb_rc;
 
-    while (id_s[id_l] != '\0' && id_l < INT_MAX) {
-      id_l++;
-    }
-    while (ev_s[ev_l] != '\0' && ev_l < INT_MAX) {
-      ev_l++;
-    }
     cb_rc = ctx->on_evt(id_s, &id_l, ev_s, &ev_l, dt_s, &dt_l, &ctx->user_id);
     if (cb_rc != 0) {
       return C_ABSTRACT_HTTP_ERR_CANCELED;

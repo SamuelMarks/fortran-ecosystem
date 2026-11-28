@@ -1,4 +1,5 @@
 !> @file fah_f2008_impl_smod.f90
+!> @module fah_f2008_impl_smod
 !> @brief Fortran 2008 SUBMODULE implementation of fah_f2008_mod using
 !> BLOCK constructs, C_SIZEOF, and CONTIGUOUS pointer association.
 SUBMODULE (fah_f2008_mod) fah_f2008_impl_smod

@@ -13,6 +13,9 @@ PROGRAM test_f95_mod
     INTEGER FUNCTION ihmksp(port)
       INTEGER, INTENT(IN) :: port
     END FUNCTION ihmksp
+    INTEGER FUNCTION ihoom(fail_after)
+      INTEGER, INTENT(IN) :: fail_after
+    END FUNCTION ihoom
     SUBROUTINE fhmks7(port, path, out_url, out_len)
       INTEGER, INTENT(IN) :: port
       CHARACTER(LEN=*), INTENT(IN) :: path
@@ -56,6 +59,16 @@ PROGRAM test_f95_mod
   CALL fhmks7(port, '/hello', url, ulen)
   CALL fah95_get_text(cli, url, body_buf, st, blen, err)
   IF (.NOT. fah95_err_is_ok(err) .OR. st /= 200 .OR. blen /= 13) STOP 1
+
+  dm = ihoom(1)
+  CALL fah95_get_text(cli, url, body_buf, st, blen, err)
+  IF (fah95_err_is_ok(err)) STOP 1
+  dm = ihoom(2)
+  CALL fah95_get_text(cli, url, body_buf, st, blen, err)
+  IF (fah95_err_is_ok(err)) STOP 1
+  dm = ihoom(0)
+  CALL fah95_get_text(cli, 'badscheme://bad', body_buf, st, blen, err)
+  IF (fah95_err_is_ok(err)) STOP 1
 
   CALL fah95_client_close(cli, err)
   IF (.NOT. fah95_err_is_ok(err) .OR. fah95_client_is_active(cli)) STOP 1

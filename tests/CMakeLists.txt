@@ -12,7 +12,13 @@ if(APPLE)
 elseif(UNIX)
   target_compile_definitions(fah_loopback_server PRIVATE _POSIX_C_SOURCE=200809L)
 endif()
-target_compile_options(fah_loopback_server PRIVATE ${FAH_C89_WARNING_FLAGS})
+set(FAH_TEST_C_EXTRA_FLAGS "")
+if(APPLE AND CMAKE_C_COMPILER_ID MATCHES "Clang|AppleClang")
+  # Strict ISO C89 lacks C99 snprintf(); silence Apple SDK sprintf() deprecation at -O0.
+  list(APPEND FAH_TEST_C_EXTRA_FLAGS -Wno-deprecated-declarations)
+endif()
+
+target_compile_options(fah_loopback_server PRIVATE ${FAH_C89_WARNING_FLAGS} ${FAH_TEST_C_EXTRA_FLAGS} ${FAH_SANITIZER_C_FLAGS})
 target_link_libraries(fah_loopback_server PUBLIC fah_c_bridge)
 
 # 1. C89 Bridge, Handle Registry, Hollerith, F77 Strings, CFI & OOM Exhaustive Unit Suite
@@ -25,7 +31,7 @@ target_include_directories(test_fah_c_bridge
     "${CMAKE_BINARY_DIR}/include"
 )
 target_compile_definitions(test_fah_c_bridge PRIVATE FAH_TEST_OOM=1 FAH_HAVE_CMAKE_MANGLE=1)
-target_compile_options(test_fah_c_bridge PRIVATE ${FAH_C89_WARNING_FLAGS})
+target_compile_options(test_fah_c_bridge PRIVATE ${FAH_C89_WARNING_FLAGS} ${FAH_TEST_C_EXTRA_FLAGS} ${FAH_SANITIZER_C_FLAGS})
 target_link_directories(test_fah_c_bridge PRIVATE ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES})
 target_link_libraries(test_fah_c_bridge PRIVATE
   fah_c_bridge

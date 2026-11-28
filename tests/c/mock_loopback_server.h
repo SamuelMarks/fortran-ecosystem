@@ -88,6 +88,19 @@ FAH_API void FAH_FC_GLOBAL(fhmks7, FHMKS7)(const int *port, const char *path,
  */
 FAH_API void FAH_FC_GLOBAL(fhmkoa, FHMKOA)(int *out_port, int *out_err);
 
+/**
+ * @brief Set or clear `CAH_OAUTH2_REDIRECT` in process environment for testing.
+ * @param[in] val Redirect query/URL string, or `NULL` to unset.
+ */
+void fah_mock_set_oauth_env(const char *val);
+
+/**
+ * @brief FORTRAN I-95 OOM fault-injection helper (`IHOOM(N)`).
+ * @param[in] fail_after Fail on `N`-th allocation (`> 0`), or `<= 0` to reset.
+ * @return Always `0`.
+ */
+FAH_API int FAH_FC_GLOBAL(ihoom, IHOOM)(const int *fail_after);
+
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */

@@ -17,6 +17,13 @@ PROGRAM test_f2023_mod
       IMPORT :: C_INT
       INTEGER(C_INT), VALUE :: port
     END FUNCTION fah_mock_server_stop
+    SUBROUTINE fah_oom_set_fail_after(n) &
+        BIND(C, NAME="fah_oom_set_fail_after")
+      IMPORT :: C_INT
+      INTEGER(C_INT), VALUE :: n
+    END SUBROUTINE fah_oom_set_fail_after
+    SUBROUTINE fah_oom_reset() BIND(C, NAME="fah_oom_reset")
+    END SUBROUTINE fah_oom_reset
     SUBROUTINE fhmks7(port, path, out_url, out_len)
       INTEGER, INTENT(IN) :: port
       CHARACTER(LEN=*), INTENT(IN) :: path
@@ -71,6 +78,25 @@ PROGRAM test_f2023_mod
   IF (err%is_ok() .OR. ASSOCIATED(sview)) STOP 1
 
   err = fah23_get(closed_cli, u_hello, res)
+  IF (err%is_ok()) STOP 1
+  CALL fah_oom_set_fail_after(1_C_INT)
+  err = fah23_get(cli, u_hello, res)
+  IF (err%is_ok()) STOP 1
+  CALL fah_oom_set_fail_after(2_C_INT)
+  err = fah23_get(cli, u_hello, res)
+  IF (err%is_ok()) STOP 1
+
+  CALL fah_oom_set_fail_after(1_C_INT)
+  err = fah23_post(cli, u_echo, 'text/plain', 'body', res)
+  IF (err%is_ok()) STOP 1
+  CALL fah_oom_set_fail_after(2_C_INT)
+  err = fah23_post(cli, u_echo, 'text/plain', 'body', res)
+  IF (err%is_ok()) STOP 1
+  CALL fah_oom_set_fail_after(3_C_INT)
+  err = fah23_post(cli, u_echo, 'text/plain', 'body', res)
+  IF (err%is_ok()) STOP 1
+  CALL fah_oom_reset()
+  err = fah23_post(closed_cli, u_echo, 'text/plain', 'body', res)
   IF (err%is_ok()) STOP 1
 
   err = res%free()

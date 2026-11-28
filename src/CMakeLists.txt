@@ -111,7 +111,9 @@ target_compile_options(fah_bind_raw
     ${FAH_FORTRAN_BASE_WARNINGS}
     ${_FAH_FREE_FLAGS}
     ${_STD_03}
+    ${FAH_COVERAGE_F_FLAGS}
 )
+target_link_options(fah_bind_raw PUBLIC ${FAH_COVERAGE_LINK_FLAGS})
 target_link_libraries(fah_bind_raw PUBLIC fah_c_bridge)
 fah_add_fortran_layer(fah_f2003 "${_STD_03}" "${_FAH_FREE_FLAGS}" f2003/fah_f2003_mod.f90)
 target_link_libraries(fah_f2003 PUBLIC fah_bind_raw)

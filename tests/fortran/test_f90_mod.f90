@@ -11,6 +11,9 @@ PROGRAM test_f90_mod
     INTEGER FUNCTION ihmksp(port)
       INTEGER, INTENT(IN) :: port
     END FUNCTION ihmksp
+    INTEGER FUNCTION ihoom(fail_after)
+      INTEGER, INTENT(IN) :: fail_after
+    END FUNCTION ihoom
     SUBROUTINE fhmks7(port, path, out_url, out_len)
       INTEGER, INTENT(IN) :: port
       CHARACTER(LEN=*), INTENT(IN) :: path
@@ -39,6 +42,16 @@ PROGRAM test_f90_mod
 
   CALL fah90_client_create(cli2, err, use_raw=.FALSE.)
   CALL fah90_client_destroy(cli2, err)
+  CALL fah90_client_destroy(cli2, err)
+  CALL fah90_client_create(cli2, err, verify_peer=.FALSE., &
+      follow_redirects=.TRUE.)
+  CALL fah90_client_destroy(cli2, err)
+  CALL fah90_client_create(cli2, err)
+  CALL fah90_client_destroy(cli2, err)
+  dm = ihoom(1)
+  CALL fah90_client_create(cli2, err)
+  dm = ihoom(0)
+  CALL fah90_client_create(cli2, err, timeout_ms=-1)
 
   CALL fhmks7(port, '/echo', url1, ulen)
   CALL fah90_request_create(req1, err)
@@ -73,8 +86,18 @@ PROGRAM test_f90_mod
   CALL fah90_send_multi_two(cli, req2, req1, res1, res2, err)
   IF (err == FAH90_OK) STOP 1
   CALL fah90_response_destroy(res1, err)
+  CALL fah90_response_destroy(res1, err)
+
+  ! Exercise remaining multi-request guard branches
+  dm = ihoom(1)
+  CALL fah90_send_multi_two(cli, req1, req2, res1, res2, err)
+  dm = ihoom(0)
+  CALL fah90_send_multi_two(cli2, req1, req2, res1, res2, err)
 
   CALL fah90_request_destroy(req1, err)
+  CALL fah90_request_destroy(req1, err)
+  CALL fah90_send_multi_two(cli, req1, req2, res1, res2, err)
+  CALL fah90_send_multi_two(cli, req2, req1, res1, res2, err)
   CALL fah90_request_destroy(req2, err)
   CALL fah90_client_destroy(cli, err)
   dm = ihmksp(port)

@@ -56,9 +56,7 @@ static void fah_ensure_init(void) {
   for (i = 0; i < FAH_HANDLE_MAX_SLOTS; i++) {
     g_slots[i].ptr = NULL;
     g_slots[i].tag = FAH_TAG_NONE;
-    if (g_slots[i].gen == 0u) {
-      g_slots[i].gen = 1u;
-    }
+    g_slots[i].gen = 1u;
     g_slots[i].next_free = (i + 1 < FAH_HANDLE_MAX_SLOTS) ? (i + 1) : -1;
   }
   g_free_head = 0;

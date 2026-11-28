@@ -79,11 +79,10 @@ C> @param[out] IERR Unified error code.
    60 IERR = IHSEND(ICLI, IREQ, IRES)
       IF (IERR) 80, 70, 80
    70 IERR = IHRSIN(IRES, ISTS, ILEN)
-      IF (IERR) 75, 72, 75
-   72 IERR = IHRSBD(IRES, 0, IOUT, ICAP, NOUT)
+      IERR = IHRSBD(IRES, 0, IOUT, ICAP, NOUT)
       LASTST = ISTS
       NREQS = NREQS + 1
-   75 IDM = IHRSFR(IRES)
+      IDM = IHRSFR(IRES)
    80 IDM = IHRQFR(IREQ)
    90 LASTER = IERR
       RETURN

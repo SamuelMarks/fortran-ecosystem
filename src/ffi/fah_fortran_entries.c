@@ -1455,11 +1455,9 @@ void FAH_FC_GLOBAL(fh7mod, FH7MOD)(const int *op, int *io_h1, int *io_h2,
       if (rc == FAH_OK) {
         size_t cl = strlen(cs);
         if (cl > 0u && cl <= sizeof(ibuf)) {
-          rc = fah_ipc_op(0, 0, cs, cl, ibuf, sizeof(ibuf), NULL);
-          if (rc == FAH_OK) {
-            rc = fah_cbytes_to_fstr(ibuf, cl, str, (size_t)slen, &sz_out, 1);
-            *out_n1 = (int)sz_out;
-          }
+          FAH_IGNORE_RC(fah_ipc_op(0, 0, cs, cl, ibuf, sizeof(ibuf), NULL));
+          rc = fah_cbytes_to_fstr(ibuf, cl, str, (size_t)slen, &sz_out, 1);
+          *out_n1 = (int)sz_out;
         } else {
           rc = FAH_ERR_INVAL;
         }

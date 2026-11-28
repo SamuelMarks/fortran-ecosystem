@@ -17,6 +17,13 @@ PROGRAM test_f2003_oop
       IMPORT :: C_INT
       INTEGER(C_INT), VALUE :: port
     END FUNCTION fah_mock_server_stop
+    SUBROUTINE fah_oom_set_fail_after(n) &
+        BIND(C, NAME="fah_oom_set_fail_after")
+      IMPORT :: C_INT
+      INTEGER(C_INT), VALUE :: n
+    END SUBROUTINE fah_oom_set_fail_after
+    SUBROUTINE fah_oom_reset() BIND(C, NAME="fah_oom_reset")
+    END SUBROUTINE fah_oom_reset
     SUBROUTINE fhmks7(port, path, out_url, out_len)
       INTEGER, INTENT(IN) :: port
       CHARACTER(LEN=*), INTENT(IN) :: path
@@ -48,17 +55,26 @@ CONTAINS
     TYPE(fah_client) :: cli, cli_raii
     TYPE(fah_request) :: req, req_raii
     TYPE(fah_response) :: res, res_raii, res_empty
-    TYPE(fah_error) :: e
-    CHARACTER(LEN=128) :: u_echo, u_tok, u_base
+    TYPE(fah_error) :: e, e_bad
+    CHARACTER(LEN=128) :: u_echo, u_tok, u_base, u_empty
     CHARACTER(LEN=:), ALLOCATABLE :: bstr, hstr, edisp
     INTEGER :: ulen
     INTEGER(C_INT) :: st
 
     ! Open & re-open client + RAII objects left open for FINAL on return
+    CALL fah_oom_set_fail_after(1_C_INT)
+    e = cli%open()
+    IF (e%is_ok()) STOP 1
+    CALL fah_oom_reset()
     e = cli%open(use_raw=.FALSE.)
+    e = cli%open(use_raw=.TRUE.)
     e = cli%open()
     IF (.NOT. e%is_ok() .OR. cli%handle_id() <= 0_C_INT) STOP 1
     e = cli_raii%open()
+    CALL fah_oom_set_fail_after(1_C_INT)
+    e = req_raii%init()
+    IF (e%is_ok()) STOP 1
+    CALL fah_oom_reset()
     e = req_raii%init()
 
     CALL fhmks7(INT(srv_port), '', u_base, ulen)
@@ -92,8 +108,22 @@ CONTAINS
 
     ! Adopt handle into res_raii so FINAL frees res_raii on scope exit
     CALL res_raii%adopt_handle(res%handle_id())
+    e = cli%send(req, res)
+    CALL res_raii%adopt_handle(res%handle_id())
+    CALL res_raii%adopt_handle(0_C_INT)
     CALL res_raii%adopt_handle(0_C_INT)
     e = cli%send(req, res_raii)
+
+    ! Empty 204 response body_string branch
+    CALL fhmks7(INT(srv_port), '/empty', u_empty, ulen)
+    e = req%set_target(0_C_INT, u_empty)
+    e = cli%send(req, res_empty)
+    e = res_empty%body_string(bstr)
+    IF (.NOT. e%is_ok() .OR. LEN(bstr) /= 0) STOP 1
+    e = res_empty%free()
+    IF (.NOT. e%is_ok()) STOP 1
+    e = res_empty%free()
+    IF (e%is_ok()) STOP 1
 
     ! Error branches on uninitialized response
     e = res_empty%body_string(bstr)
@@ -103,10 +133,14 @@ CONTAINS
     e = res_empty%header('Missing', hstr)
     IF (e%is_ok()) STOP 1
 
-    ! Explicit free / close
+    ! Explicit free / close + idempotent double free / close
     e = req%free()
     e = cli%close()
     IF (.NOT. e%is_ok()) STOP 1
+    e_bad = req%free()
+    IF (e_bad%is_ok()) STOP 1
+    e_bad = cli%close()
+    IF (e_bad%is_ok()) STOP 1
 
     ! Polymorphic CLASS(...) ALLOCATE(SOURCE=...) & DEALLOCATE vtable dispatch
     CALL test_polymorphic_clones(e, cli, req, res_empty)

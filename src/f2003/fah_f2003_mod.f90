@@ -389,7 +389,9 @@ CONTAINS
     INTEGER(C_INT), ALLOCATABLE, INTENT(INOUT) :: box(:)
     INTEGER(C_INT), INTENT(IN) :: new_h
     IF (new_h > 0_C_INT) THEN
-      IF (.NOT. ALLOCATED(box)) ALLOCATE(box(1))
+      IF (.NOT. ALLOCATED(box)) THEN
+        ALLOCATE(box(1))
+      END IF
       box(1) = new_h
     ELSE IF (ALLOCATED(box)) THEN
       DEALLOCATE(box)

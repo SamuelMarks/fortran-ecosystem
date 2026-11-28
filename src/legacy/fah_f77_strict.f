@@ -26,9 +26,7 @@ C> @param[out] IERR Unified error code (0 on success).
         IERR = IHSEND(ICLI, IREQ, IRES)
         IF (IERR .EQ. 0) THEN
           IERR = IHRSIN(IRES, ISTS, NLEN)
-          IF (IERR .EQ. 0) THEN
-            CALL FH7RES(IRES, 1, 0, OUTBDY, OUTBDY, NLEN, IDUM, IERR)
-          ENDIF
+          CALL FH7RES(IRES, 1, 0, OUTBDY, OUTBDY, NLEN, IDUM, IERR)
           IDM = IHRSFR(IRES)
         ENDIF
       ENDIF
@@ -68,9 +66,7 @@ C> @param[out] IERR Unified error code (0 on success).
         IERR = IHSEND(ICLI, IREQ, IRES)
         IF (IERR .EQ. 0) THEN
           IERR = IHRSIN(IRES, ISTS, NLEN)
-          IF (IERR .EQ. 0) THEN
-            CALL FH7RES(IRES, 1, 0, OUTBDY, OUTBDY, NLEN, IDUM, IERR)
-          ENDIF
+          CALL FH7RES(IRES, 1, 0, OUTBDY, OUTBDY, NLEN, IDUM, IERR)
           IDM = IHRSFR(IRES)
         ENDIF
       ENDIF

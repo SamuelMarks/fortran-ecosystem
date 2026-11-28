@@ -864,6 +864,14 @@ MODULE c_abstract_http_bind_mod
   END INTERFACE
 
   ABSTRACT INTERFACE
+    SUBROUTINE abstract_http_tls_key_create_destructor_cb(arg_0) BIND(C)
+      IMPORT :: C_PTR
+      IMPLICIT NONE
+      TYPE(C_PTR), VALUE :: arg_0
+    END SUBROUTINE abstract_http_tls_key_create_destructor_cb
+  END INTERFACE
+
+  ABSTRACT INTERFACE
     FUNCTION cmpprogressbinding_update_progress_cb(ui_component, percentage) BIND(C) RESULT(cdd_ret_)
       IMPORT :: C_PTR, C_FLOAT
       IMPLICIT NONE
@@ -1207,6 +1215,21 @@ MODULE c_abstract_http_bind_mod
       TYPE(C_PTR), INTENT(OUT) :: name
       INTEGER(C_INT) :: cdd_ret_
     END FUNCTION abstract_http_actor_get_name
+
+    !> @brief Creates a new TLS key.
+    !
+    !> @param[out] key Pointer to the key pointer to initialize.
+    !> @param[in] destructor Optional callback to clean up values when a thread
+    ! exits.
+    !> @return 0 on success, or an error code on failure.
+    !
+    FUNCTION abstract_http_tls_key_create(key, destructor) BIND(C, NAME="abstract_http_tls_key_create") RESULT(cdd_ret_)
+      IMPORT :: C_PTR, C_FUNPTR, C_INT
+      IMPLICIT NONE
+      TYPE(C_PTR), INTENT(OUT) :: key
+      TYPE(C_FUNPTR), VALUE :: destructor
+      INTEGER(C_INT) :: cdd_ret_
+    END FUNCTION abstract_http_tls_key_create
 
     !> @brief Sets a thread-local value for the given key.
     !
@@ -1583,14 +1606,29 @@ MODULE c_abstract_http_bind_mod
       INTEGER(C_INT) :: cdd_ret_
     END FUNCTION http_loop_wakeup
 
-    !> @brief Return the current monotonic/wall clock timestamp in milliseconds.
-    !> @return Current timestamp in milliseconds.
+    !> @brief Retrieve the current monotonic/wall clock timestamp in milliseconds.
+    !> @param[out] out_ms Pointer to receive the current timestamp in milliseconds.
+    !> @return C_ABSTRACT_HTTP_SUCCESS on success, or C_ABSTRACT_HTTP_ERR_INVAL if
+    ! out_ms is NULL.
     !
-    FUNCTION real_math_get_current_time_ms() BIND(C, NAME="real_math_get_current_time_ms") RESULT(cdd_ret_)
-      IMPORT :: C_INT64_T
+    FUNCTION c_abstract_http_get_time_ms(out_ms) BIND(C, NAME="c_abstract_http_get_time_ms") RESULT(cdd_ret_)
+      IMPORT :: C_INT64_T, C_INT
       IMPLICIT NONE
-      INTEGER(C_INT64_T) :: cdd_ret_
-    END FUNCTION real_math_get_current_time_ms
+      INTEGER(C_INT64_T), INTENT(OUT) :: out_ms
+      INTEGER(C_INT) :: cdd_ret_
+    END FUNCTION c_abstract_http_get_time_ms
+
+    !> @brief Unmocked implementation of `c_abstract_http_get_time_ms`.
+    !> @param[out] out_ms Pointer to receive the current timestamp in milliseconds.
+    !> @return C_ABSTRACT_HTTP_SUCCESS on success, or C_ABSTRACT_HTTP_ERR_INVAL if
+    ! out_ms is NULL.
+    !
+    FUNCTION real_c_abstract_http_get_time_ms(out_ms) BIND(C, NAME="real_c_abstract_http_get_time_ms") RESULT(cdd_ret_)
+      IMPORT :: C_INT64_T, C_INT
+      IMPLICIT NONE
+      INTEGER(C_INT64_T), INTENT(OUT) :: out_ms
+      INTEGER(C_INT) :: cdd_ret_
+    END FUNCTION real_c_abstract_http_get_time_ms
 
     !> @brief Clear the stop_requested flag on an event loop for test reuse.
     !> @param[in,out] loop Event loop context.

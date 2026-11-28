@@ -3,7 +3,7 @@ C> @brief Integration test suite for ANSI X3.9-1978 (FORTRAN 77) layer.
       PROGRAM TF77
       INCLUDE 'fah77.inc'
       INCLUDE 'c_abstract_http_f77.inc'
-      INTEGER IHMKST, IHMKSP
+      INTEGER IHMKST, IHMKSP, IHOOM
       INTEGER IPORT, ICFG, ICLI, IREQ, IRES, ISTS, NLEN, IERR, ICAT, IDM
       CHARACTER*128 URL, OUTB, HVAL, EMSG
       LOGICAL LRETRY
@@ -25,6 +25,13 @@ C
       IF (OUTB(1:13) .NE. 'Hello FORTRAN') STOP 1
       CALL FHSGET(0, URL, OUTB, ISTS, NLEN, IERR)
       IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(1)
+      CALL FHSGET(ICLI, URL, OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(2)
+      CALL FHSGET(ICLI, URL, OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(0)
 C
       CALL FHMKS7(IPORT, '/echo', URL, NLEN)
       CALL FHSPST(ICLI, URL, 'text/plain', 'F77-POST', OUTB, ISTS,
@@ -32,19 +39,40 @@ C
       IF (IERR .NE. IHEOK .OR. OUTB(1:8) .NE. 'F77-POST') STOP 1
       CALL FHSPST(0, URL, 'text/plain', 'X', OUTB, ISTS, NLEN, IERR)
       IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(1)
+      CALL FHSPST(ICLI, URL, 'text/plain', 'X', OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(2)
+      CALL FHSPST(ICLI, URL, 'text/plain', 'X', OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(4)
+      CALL FHSPST(ICLI, URL, 'text/plain', 'X', OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(6)
+      CALL FHSPST(ICLI, URL, 'text/plain', 'X', OUTB, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
+      IDM = IHOOM(0)
 C
       CALL FH7RCR(IREQ, IERR)
       CALL FH7RTG(IREQ, IHMPST, URL, IERR)
       CALL FH7RHD(IREQ, 'X-Custom', 'val77', IERR)
       CALL FH7RBB(IREQ, 'RAW77', 5, IERR)
+      CALL FH7SND(0, IREQ, IRES, ISTS, NLEN, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
       CALL FH7SND(ICLI, IREQ, IRES, ISTS, NLEN, IERR)
       IF (IERR .NE. IHEOK .OR. ISTS .NE. 200) STOP 1
       CALL FH7RSB(IRES, OUTB, NLEN, IERR)
       IF (OUTB(1:5) .NE. 'RAW77') STOP 1
       CALL FH7RSH(IRES, 'X-Echo-Custom', HVAL, NLEN, IERR)
       IF (HVAL(1:5) .NE. 'val77') STOP 1
-      CALL FH7RSF(IRES, 'f77_out.tmp', 1, IERR)
+      CALL FH7RSF(IRES, 'f77_out.tmp', 0, IERR)
       IF (IERR .NE. IHEOK) STOP 1
+      CALL FH7RSF(IRES, ' ', 1, IERR)
+      IF (IERR .NE. IHEOK) STOP 1
+      OPEN (UNIT=19, FILE='f77_out.tmp', STATUS='OLD')
+      CLOSE (UNIT=19, STATUS='DELETE')
+      CALL FH7RSF(0, 'no_such_dir_f77/x.tmp', 1, IERR)
+      IF (IERR .EQ. IHEOK) STOP 1
       CALL FH7RFR(IREQ, IERR)
 C
       CALL FH7RCR(IREQ, IERR)

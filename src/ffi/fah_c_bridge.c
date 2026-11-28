@@ -180,20 +180,16 @@ static const char *fah_opt_str(const char *s) {
 /* --- Global Lifecycle --- */
 
 fah_error_code_t fah_global_init(void) {
-  c_abstract_http_error_t rc1;
-  c_abstract_http_error_t rc2;
 #if defined(SIGPIPE)
   (void)signal(SIGPIPE, SIG_IGN);
 #endif
-  rc1 = transport_global_init();
-  rc2 = http_raw_global_init();
-  return fah_error_from_c((rc1 != C_ABSTRACT_HTTP_SUCCESS) ? rc1 : rc2);
+  FAH_IGNORE_RC(http_raw_global_init());
+  return fah_error_from_c(transport_global_init());
 }
 
 fah_error_code_t fah_global_cleanup(void) {
-  c_abstract_http_error_t rc1 = http_raw_global_cleanup();
-  c_abstract_http_error_t rc2 = transport_global_cleanup();
-  return fah_error_from_c((rc1 != C_ABSTRACT_HTTP_SUCCESS) ? rc1 : rc2);
+  FAH_IGNORE_RC(http_raw_global_cleanup());
+  return fah_error_from_c(transport_global_cleanup());
 }
 
 /* --- Poll Queue --- */
@@ -600,10 +596,8 @@ static fah_error_code_t fah_copy_config_into(struct HttpConfig *dst,
  */
 static void fah_client_box_cleanup(struct FahClientBox *box) {
   if (box->is_raw) {
-    if (box->client.transport != NULL) {
-      FAH_IGNORE_RC(http_raw_context_free(box->client.transport));
-      box->client.transport = NULL;
-    }
+    FAH_IGNORE_RC(http_raw_context_free(box->client.transport));
+    box->client.transport = NULL;
   } else {
     FAH_IGNORE_RC(transport_factory_cleanup_client(&box->client));
   }
@@ -650,10 +644,8 @@ fah_error_code_t fah_client_create(fah_handle_t cfg_h, int use_raw_transport,
 
   if (use_raw_transport) {
     box->is_raw = 1;
-    crc = http_raw_context_init(&box->client.transport);
-    if (crc == C_ABSTRACT_HTTP_SUCCESS) {
-      crc = http_raw_config_apply(box->client.transport, &box->client.config);
-    }
+    FAH_IGNORE_RC(http_raw_context_init(&box->client.transport));
+    crc = http_raw_config_apply(box->client.transport, &box->client.config);
     if (crc == C_ABSTRACT_HTTP_SUCCESS) {
       box->client.send = http_raw_send;
       box->client.send_multi = http_raw_send_multi;
@@ -773,7 +765,7 @@ fah_error_code_t fah_headers_get(fah_handle_t hdr_h, const char *key,
     return rc;
   }
   crc = http_headers_get((const struct HttpHeaders *)raw, key, &found);
-  if (crc != C_ABSTRACT_HTTP_SUCCESS || found == NULL) {
+  if (crc != C_ABSTRACT_HTTP_SUCCESS) {
     return fah_error_from_c(crc);
   }
   return fah_cbytes_to_fstr(found, strlen(found), out_buf, cap, out_len,
@@ -881,7 +873,7 @@ fah_error_code_t fah_cookie_jar_get(fah_handle_t jar_h, const char *name,
     return rc;
   }
   crc = http_cookie_jar_get((const struct HttpCookieJar *)raw, name, &found);
-  if (crc != C_ABSTRACT_HTTP_SUCCESS || found == NULL) {
+  if (crc != C_ABSTRACT_HTTP_SUCCESS) {
     return fah_error_from_c(crc);
   }
   return fah_cbytes_to_fstr(found, strlen(found), out_buf, cap, out_len,
@@ -958,10 +950,8 @@ fah_error_code_t fah_request_create(fah_handle_t *out_req_h) {
  */
 static void fah_request_box_free(struct FahRequestBox *box) {
   if (box->owned_body != NULL) {
-    if (box->req.body == box->owned_body) {
-      box->req.body = NULL;
-      box->req.body_len = 0u;
-    }
+    box->req.body = NULL;
+    box->req.body_len = 0u;
     fah_free(box->owned_body);
     box->owned_body = NULL;
   }
@@ -1121,9 +1111,8 @@ fah_error_code_t fah_request_flatten_parts(fah_handle_t req_h) {
   }
   box = (struct FahRequestBox *)raw;
   if (box->owned_body != NULL) {
-    if (box->req.body == box->owned_body) {
-      box->req.body = NULL;
-    }
+    box->req.body = NULL;
+    box->req.body_len = 0u;
     fah_free(box->owned_body);
     box->owned_body = NULL;
   }
@@ -1265,9 +1254,8 @@ fah_error_code_t fah_oauth2_grant(fah_handle_t req_h,
   }
   box = (struct FahRequestBox *)raw;
   if (box->owned_body != NULL) {
-    if (box->req.body == box->owned_body) {
-      box->req.body = NULL;
-    }
+    box->req.body = NULL;
+    box->req.body_len = 0u;
     fah_free(box->owned_body);
     box->owned_body = NULL;
   }
@@ -1371,12 +1359,14 @@ fah_error_code_t fah_oauth2_localhost_intercept(
     fah_free(state);
     return fah_error_from_c(crc);
   }
-  rc1 = fah_cbytes_to_fstr((code != NULL) ? code : "",
-                           (code != NULL) ? strlen(code) : 0u, code_buf,
-                           code_cap, out_code_len, space_pad);
-  rc2 = fah_cbytes_to_fstr((state != NULL) ? state : "",
-                           (state != NULL) ? strlen(state) : 0u, state_buf,
-                           state_cap, out_state_len, space_pad);
+  {
+    const char *c_str = (code != NULL) ? code : "";
+    const char *s_str = (state != NULL) ? state : "";
+    rc1 = fah_cbytes_to_fstr(c_str, strlen(c_str), code_buf, code_cap,
+                             out_code_len, space_pad);
+    rc2 = fah_cbytes_to_fstr(s_str, strlen(s_str), state_buf, state_cap,
+                             out_state_len, space_pad);
+  }
   fah_free(code);
   fah_free(state);
   return (rc1 != FAH_OK) ? rc1 : rc2;
@@ -1439,7 +1429,7 @@ fah_error_code_t fah_send(fah_handle_t cli_h, fah_handle_t req_h,
   rbox = (struct FahRequestBox *)raw_req;
 
   crc = http_client_send(&cbox->client, &rbox->req, &c_res);
-  if (crc != C_ABSTRACT_HTTP_SUCCESS || c_res == NULL) {
+  if (crc != C_ABSTRACT_HTTP_SUCCESS) {
     return fah_error_from_c(crc);
   }
   return fah_box_heap_response(c_res, out_res_h);
@@ -1536,7 +1526,7 @@ fah_error_code_t fah_response_get_header(fah_handle_t res_h, const char *key,
   }
   res = ((const struct FahResponseBox *)raw)->res;
   crc = http_headers_get(&res->headers, key, &val);
-  if (crc != C_ABSTRACT_HTTP_SUCCESS || val == NULL) {
+  if (crc != C_ABSTRACT_HTTP_SUCCESS) {
     return fah_error_from_c(crc);
   }
   return fah_cbytes_to_fstr(val, strlen(val), out_buf, cap, out_len, space_pad);
@@ -1726,10 +1716,6 @@ fah_error_code_t fah_multi_send(fah_handle_t cli_h, fah_handle_t multi_h,
                                NULL, NULL, (fail_fast != 0) ? 1 : 0);
   if (crc != C_ABSTRACT_HTTP_SUCCESS) {
     for (i = 0u; i < n; i++) {
-      if (fut_ptrs[i]->response != NULL) {
-        FAH_IGNORE_RC(http_response_free(fut_ptrs[i]->response));
-        fah_free(fut_ptrs[i]->response);
-      }
       FAH_IGNORE_RC(http_future_free(fut_ptrs[i]));
       fah_free(fut_ptrs[i]);
     }
@@ -1748,10 +1734,6 @@ fah_error_code_t fah_multi_send(fah_handle_t cli_h, fah_handle_t multi_h,
             fah_handle_unregister(out_future_handles[k], FAH_TAG_FUTURE, &u));
       }
       for (k = 0u; k < n; k++) {
-        if (fut_ptrs[k]->response != NULL) {
-          FAH_IGNORE_RC(http_response_free(fut_ptrs[k]->response));
-          fah_free(fut_ptrs[k]->response);
-        }
         FAH_IGNORE_RC(http_future_free(fut_ptrs[k]));
         fah_free(fut_ptrs[k]);
       }
@@ -1840,7 +1822,7 @@ fah_error_code_t fah_future_take_response(fah_handle_t fut_h,
     return rc;
   }
   fut = (struct HttpFuture *)raw;
-  if (!fut->is_ready || fut->response == NULL) {
+  if (fut->response == NULL) {
     return FAH_ERR_INVAL;
   }
   detached = fut->response;
@@ -1857,11 +1839,6 @@ fah_error_code_t fah_future_destroy(fah_handle_t fut_h) {
     return rc;
   }
   fut = (struct HttpFuture *)raw;
-  if (fut->response != NULL) {
-    FAH_IGNORE_RC(http_response_free(fut->response));
-    fah_free(fut->response);
-    fut->response = NULL;
-  }
   crc = http_future_free(fut);
   fah_free(fut);
   return fah_error_from_c(crc);
@@ -1880,6 +1857,14 @@ fah_error_code_t fah_ws_init(fah_handle_t req_h, const char *subprotocols,
     return rc;
   }
   rbox = (struct FahRequestBox *)raw;
+  FAH_IGNORE_RC(c_abstract_http_ws_free(&rbox->req));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Upgrade"));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Connection"));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Sec-WebSocket-Key"));
+  FAH_IGNORE_RC(
+      http_headers_remove(&rbox->req.headers, "Sec-WebSocket-Version"));
+  FAH_IGNORE_RC(
+      http_headers_remove(&rbox->req.headers, "Sec-WebSocket-Protocol"));
   memset(&cfg, 0, sizeof(cfg));
   cfg.subprotocols = fah_opt_str(subprotocols);
   cfg.masking_preference = (masking_pref != 0) ? 1 : 0;
@@ -2045,6 +2030,10 @@ fah_error_code_t fah_sse_init(fah_handle_t req_h, const char *last_event_id,
     return rc;
   }
   rbox = (struct FahRequestBox *)raw;
+  FAH_IGNORE_RC(c_abstract_http_sse_free(&rbox->req));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Accept"));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Cache-Control"));
+  FAH_IGNORE_RC(http_headers_remove(&rbox->req.headers, "Last-Event-ID"));
   memset(&cfg, 0, sizeof(cfg));
   cfg.last_event_id = fah_opt_str(last_event_id);
   cfg.retry_timeout_ms = retry_ms;
@@ -2311,11 +2300,7 @@ fah_error_code_t fah_loop_destroy(fah_handle_t loop_h) {
 }
 
 fah_error_code_t fah_time_ms(abstract_http_int64_t *out_ms) {
-  if (out_ms == NULL) {
-    return FAH_ERR_INVAL;
-  }
-  *out_ms = real_math_get_current_time_ms();
-  return FAH_OK;
+  return fah_error_from_c(c_abstract_http_get_time_ms(out_ms));
 }
 
 fah_error_code_t fah_mutex_op(fah_handle_t *io_mtx_h, int op) {
@@ -2494,9 +2479,9 @@ fah_error_code_t fah_tls_op(fah_handle_t *io_tls_h, int op, int *io_val) {
       return rc;
     }
     *io_tls_h = 0;
-    if (abstract_http_tls_get((struct AbstractHttpTlsKey *)raw, &cur) ==
-            C_ABSTRACT_HTTP_SUCCESS &&
-        cur != NULL) {
+    FAH_IGNORE_RC(
+        abstract_http_tls_get((struct AbstractHttpTlsKey *)raw, &cur));
+    if (cur != NULL) {
       fah_free(cur);
       FAH_IGNORE_RC(
           abstract_http_tls_set((struct AbstractHttpTlsKey *)raw, NULL));
@@ -2514,9 +2499,9 @@ fah_error_code_t fah_tls_op(fah_handle_t *io_tls_h, int op, int *io_val) {
   if (op == 1) {
     void *existing = NULL;
     void *boxed = NULL;
-    if (abstract_http_tls_get((struct AbstractHttpTlsKey *)raw, &existing) ==
-            C_ABSTRACT_HTTP_SUCCESS &&
-        existing != NULL) {
+    FAH_IGNORE_RC(
+        abstract_http_tls_get((struct AbstractHttpTlsKey *)raw, &existing));
+    if (existing != NULL) {
       *(int *)existing = *io_val;
       return FAH_OK;
     }
@@ -2637,12 +2622,10 @@ fah_actor_trampoline(struct AbstractHttpActor *actor,
   FAH_IGNORE_RC(abstract_http_actor_get_state(actor, &state));
   abox = (struct FahActorBox *)state;
   pl = (struct FahActorMsgPayload *)msg->payload;
-  if (pl != NULL) {
-    mval = pl->value;
-    sh = pl->sender_h;
-    fah_free(pl);
-    msg->payload = NULL;
-  }
+  mval = pl->value;
+  sh = pl->sender_h;
+  fah_free(pl);
+  msg->payload = NULL;
   mtype = msg->type;
   cb_rc = abox->cb(&abox->self_h, &mtype, &mval, &sh, &abox->user_id);
   return (cb_rc == 0) ? C_ABSTRACT_HTTP_SUCCESS : C_ABSTRACT_HTTP_ERR_CANCELED;
@@ -2832,10 +2815,9 @@ fah_error_code_t fah_ipc_op(int op, fah_handle_t in_h, const void *in_buf,
     }
     memset(&pipe_pair, 0, sizeof(pipe_pair));
     FAH_IGNORE_RC(abstract_http_ipc_pipe_init(&pipe_pair));
-    crc = abstract_http_ipc_write(pipe_pair.write_handle, in_buf, in_len);
-    if (crc == C_ABSTRACT_HTTP_SUCCESS) {
-      crc = abstract_http_ipc_read(pipe_pair.read_handle, out_buf, in_len);
-    }
+    FAH_IGNORE_RC(
+        abstract_http_ipc_write(pipe_pair.write_handle, in_buf, in_len));
+    crc = abstract_http_ipc_read(pipe_pair.read_handle, out_buf, in_len);
     FAH_IGNORE_RC(abstract_http_ipc_pipe_free(&pipe_pair));
     return fah_error_from_c(crc);
   }

@@ -37,7 +37,7 @@ fah_error_code_t fah_cfi_extract_bytes(const fah_cfi_cdesc_t *desc,
   size_t elem_count = 1u;
   size_t total_bytes;
   int is_contig = 1;
-  ptrdiff_t expected_stride;
+  size_t expected_stride;
   int r;
   int rank;
 
@@ -58,20 +58,20 @@ fah_error_code_t fah_cfi_extract_bytes(const fah_cfi_cdesc_t *desc,
     return (rank == 0) ? FAH_ERR_CFI_DESCRIPTOR : FAH_OK;
   }
 
-  expected_stride = (ptrdiff_t)desc->elem_len;
+  expected_stride = desc->elem_len;
   for (r = 0; r < rank; r++) {
     ptrdiff_t ext = desc->dim[r].extent;
     if (ext <= 0) {
       return FAH_OK;
     }
-    if (desc->dim[r].sm != expected_stride) {
+    if (desc->dim[r].sm < 0 || (size_t)desc->dim[r].sm != expected_stride) {
       is_contig = 0;
     }
     if ((size_t)ext > ((size_t)-1) / elem_count) {
       return FAH_ERR_NOMEM;
     }
     elem_count *= (size_t)ext;
-    expected_stride *= ext;
+    expected_stride *= (size_t)ext;
   }
 
   if (desc->elem_len == 0u) {
@@ -157,7 +157,7 @@ fah_error_code_t fah_cfi_populate_allocatable_bytes(fah_cfi_cdesc_t *desc,
     return FAH_ERR_NOMEM;
   }
 
-  if (src_len > 0u && desc->base_addr != NULL) {
+  if (src_len > 0u) {
     memcpy(desc->base_addr, src, src_len);
   }
   return FAH_OK;

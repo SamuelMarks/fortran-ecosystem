@@ -577,14 +577,14 @@ CONTAINS
       CALL fh7mul(cli%id, futs(1), 5, 0, futs, 2, xerr, n2, rc)
       IF (rc == 0 .AND. xerr == 0) THEN
         CALL fh7mul(cli%id, futs(1), 8, 0, futs, 2, res1%id, n2, rc)
-      ELSE IF (rc == 0) THEN
+      ELSE
         rc = xerr
       END IF
       IF (rc == 0) THEN
         CALL fh7mul(cli%id, futs(2), 5, 0, futs, 2, xerr, n2, rc)
         IF (rc == 0 .AND. xerr == 0) THEN
           CALL fh7mul(cli%id, futs(2), 8, 0, futs, 2, res2%id, n2, rc)
-        ELSE IF (rc == 0) THEN
+        ELSE
           rc = xerr
         END IF
       END IF

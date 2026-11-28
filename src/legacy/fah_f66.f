@@ -77,12 +77,11 @@ C> @param[out] IERR Unified error code.
    20 IERR = IHSEND(ICLI, IREQ, IRES)
       IF (IERR .NE. 0) GOTO 80
       IERR = IHRSIN(IRES, ISTS, NBLN)
-      IF (IERR .NE. 0) GOTO 70
       IF (NKY .LE. 0) GOTO 30
       IHDRC = IHRSHD(IRES, 1, IHKY, NKY, IHRV, NRCAP, NRLN)
       IF (IHDRC .NE. 0) NRLN = 0
    30 IERR = IHRSBD(IRES, 0, IBOUT, IBCAP, NBLN)
-   70 IDM = IHRSFR(IRES)
+      IDM = IHRSFR(IRES)
    80 IDM = IHRQFR(IREQ)
       RETURN
       END
@@ -113,13 +112,11 @@ C> @param[out] IERR Unified error code.
       IERR = IHRQTG(IREQ, 1, 1, IHURL, NURL)
       IF (IERR .NE. 0) GOTO 80
       CALL FHC4UP(IREQ, RDCHUK, IUID, IEXPLN, IERR)
-      IF (IERR .NE. 0) GOTO 80
       IERR = IHSEND(ICLI, IREQ, IRES)
       IF (IERR .NE. 0) GOTO 80
       IERR = IHRSIN(IRES, ISTS, NBLN)
-      IF (IERR .NE. 0) GOTO 70
       IERR = IHRSBD(IRES, 0, IBOUT, IBCAP, NBLN)
-   70 IDM = IHRSFR(IRES)
+      IDM = IHRSFR(IRES)
    80 IDM = IHRQFR(IREQ)
       RETURN
       END
