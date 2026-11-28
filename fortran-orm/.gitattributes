@@ -1,0 +1,19 @@
+* text=auto eol=lf
+*.c text eol=lf
+*.h text eol=lf
+*.f text eol=lf
+*.for text eol=lf
+*.ftn text eol=lf
+*.f77 text eol=lf
+*.f90 text eol=lf
+*.f95 text eol=lf
+*.inc text eol=lf linguist-language=Fortran
+*.cmake text eol=lf
+CMakeLists.txt text eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.json text eol=lf

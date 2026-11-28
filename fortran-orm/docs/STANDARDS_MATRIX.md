@@ -1,0 +1,18 @@
+# 12-Era Fortran Standards Compliance Matrix
+
+Every standard requested is implemented as a dedicated library unit, verified by an isolated CTest executable, and statically audited by `scripts/check_fortran_era_compliance.py`.
+
+| # | Standard | Year | Source Form | Max Ident | Source File(s) | CTest Target | Example Count | Key Era Idioms Exercised |
+| :-: | :--- | :-: | :--- | :-: | :--- | :--- | :-: | :--- |
+| 1 | **FORTRAN (I)** | 1957 | Fixed cols 1–72 | 6 | `fortran/era/fortran_i/cormf1.f` | `era_01_fortran_i` | 4 | `ICORMF` external function in 3-way arithmetic `IF`, `NAMF()`, `EQUIVALENCE`, computed `GO TO`, unpacked `A1` arrays; zero `SUBROUTINE`/`CALL`/`COMMON` |
+| 2 | **FORTRAN II** | 1958 | Fixed cols 1–72 | 6 | `fortran/era/fortran_ii/{cormf2,corm2x}.f` | `era_02_fortran_ii` | 4 | `SUBROUTINE` (`F2OPEN..F2MATQ`), `CALL`, `COMMON /CORMCM/`, packed `A4` Hollerith, 1D/2D vectors & matrices; zero `LOGICAL`/`DATA`/`CHARACTER` |
+| 3 | **FORTRAN III** | 1958–59 | Fixed cols 1–72 | 6 | `fortran/era/fortran_iii/{cormf3,corm3x}.f` | `era_03_fortran_iii` | 4 | Portable `ICORMB` boolean status/handle bitmasks (`F3GEX`, `F3PREP..F3MATQ`, `IF3BIT`, `IF3ALL`, `/CORM3C/`) |
+| 4 | **FORTRAN IV** | 1962 | Fixed cols 1–72 | 6 | `fortran/era/fortran_iv/{cormf4,corm4x}.f` | `era_04_fortran_iv` | 4 | `BLOCK DATA CORMBD`, `DATA`, explicit `INTEGER`/`DOUBLE PRECISION`/`LOGICAL` (`F4BINL`/`F4COLL`), `F4MSCL`, `DF4NRM`, `DF4SUM` |
+| 5 | **FORTRAN 66** | 1966 | Fixed cols 1–72 | 6 | `fortran/era/fortran66/corm66_{lib,ext}.f` | `era_05_fortran_66` | 4 | Strict ANSI X3.9-1966 (`C6OPA4`, `C6VECD`, `C6QDBL`, `C6KVIN`/`C6KVIT`, `C6I2A1`), zero `CHARACTER`/`PARAMETER`/block `IF` |
+| 6 | **FORTRAN 77** | 1978 | Fixed cols 1–72 | 6 | `fortran/era/fortran77/corm77_{lib,orm}.f` | `era_06_fortran_77` | 5 | ANSI X3.9-1978 `CHARACTER*(*)`, `INCLUDE`, `F7QINT`/`F7QDBL`/`F7QCHR`, `F7CNT`, `F7EXST`, `F7DELI`, `F7KVCR`, `F7VECD`, `F7ASAL` |
+| 7 | **Fortran 90** | 1991 | Free `.f90` | 31 | `fortran/era/fortran90/fortran_orm_f90{,_orm}.f90` | `era_07_fortran_90` | 5 | `MODULE`, generic `corm_f90_bind`/`corm_f90_insert_vec`, fluent `corm_query_f90_t`, `corm_kv_f90_t`, `corm_ts_f90_t`, savepoints |
+| 8 | **Fortran 95** | 1997 | Free `.f95` (`-std=f95`) | 31 | `fortran/era/fortran95/fortran_orm_f95{,_orm}.f95` | `era_08_fortran_95` | 4 | Default initialization (`=> NULL()`), `PURE` & `ELEMENTAL` kernels, `FORALL` affine & masked matrices, `corm_grid2d_f95` |
+| 9 | **Fortran 2003** | 2004 | Free `.f90` (`-std=f2003`) | 63 | `fortran/era/fortran2003/fortran_orm_f2003{,_ext}.f90` | `era_09_fortran_2003` | 5 | `USE fortran_orm_c`, RAII OOP (`orm_db_t..orm_tx_guard_t`, `orm_decimal_t`, `orm_migration_t`, `orm_shard_router_t`, `orm_oauth2_store_t`, `ABSTRACT` `orm_model_base_t`) |
+| 10 | **Fortran 2008** | 2010 | Free `.f90` (`-std=f2008`) | 63 | `fortran/era/fortran2008/fortran_orm_f2008*.f90` | `era_10_fortran_2008` | 4 | Hierarchical `SUBMODULE`s, generic `CONTIGUOUS` `INT32`/`INT64`/`REAL64` vectors, padded submatrices, `DO CONCURRENT`, `orm_checkpoint_f2008_t` |
+| 11 | **Fortran 2018** | 2018 | Free `.f90` (`-std=f2018`) | 63 | `fortran/era/fortran2018/fortran_orm_f2018.f90` | `era_11_fortran_2018` | 4 | `IMPLICIT NONE (TYPE, EXTERNAL)`, `CFI_cdesc_t` strided `DIMENSION(..)` slices, `SELECT RANK` Rank 0..3 volumetric tensor persistence |
+| 12 | **Fortran 2023** | 2023 | Free `.f90` (`-std=f2023`) | 63 | `fortran/era/fortran2023/fortran_orm_f2023.f90` | `era_12_fortran_2023` | 5 | ISO Fortran 2023 `F_C_STRING(..., ASIS=)`, 38-digit decimal suite, `orm_dataframe_f2023_t`, `orm_session_f2023_t` Unit-of-Work, `MODULE fortran_orm` |
