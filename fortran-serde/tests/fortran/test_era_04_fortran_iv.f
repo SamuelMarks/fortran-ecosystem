@@ -1,0 +1,95 @@
+C @file test_era_04_fortran_iv.f
+C @brief End-to-end 1962 IBM FORTRAN IV test suite exercising BLOCK DATA
+C FSR4BD, LOGICAL, DOUBLE PRECISION 2D column-major matrix SQL/JSON
+C roundtrips, named COMMON record<->JSON/SQL, and enum<->A4.
+      EXTERNAL FSR4BD
+      INTEGER JIN(4), JOUT(24), KEYD(1), KEYB(1), ENAM(1), EV1(2)
+      INTEGER EWIR(4), RNAM(1), FN1(1), FN2(1), FN3(1)
+      INTEGER QDDL(9), QINS(8), QSEL(6), QSC(4), QRHY(4)
+      INTEGER IHND, IENM, IMET, IREC, IDB, IERR, LOUT, NOUT, IOUT
+      DOUBLE PRECISION DVAL, DOUT, DMAT(3, 2), DHYD(3, 2), DREC(2)
+      LOGICAL LVAL, LOUTB, LNULL
+      INTEGER IDREC(2), ISREC(2)
+      COMMON /REC4CM/ IDREC, ISREC, DREC
+      DATA JIN  /4H{"x", 4H:1.5, 4H,"ok, 4H":1}/
+      DATA KEYD /4Hx   /
+      DATA KEYB /4Hb   /
+      DATA ENAM /4HKIND/
+      DATA EV1  /4HWARM, 4H    /
+      DATA RNAM /4Ht4  /
+      DATA FN1  /4Hid  /
+      DATA FN2  /4Hst  /
+      DATA FN3  /4Hval /
+      DATA QDDL /4HCREA,4HTE T,4HABLE,4H m4(,4Hc1 R,4HEAL,,4Hc2 R,
+     1           4HEAL),4H    /
+      DATA QINS /4HINSE,4HRT I,4HNTO ,4Hm4 V,4HALUE,4HS (?,4H, ?),
+     1           4H    /
+      DATA QSEL /4HSELE,4HCT c,4H1,c2,4H FRO,4HM m4,4H    /
+      DATA QSC  /4HSELE,4HCT 2,4H.75 ,4H    /
+      DATA QRHY /4HSELE,4HCT *,4H FRO,4HM t4/
+C
+      CALL FS4INI(IERR)
+      IF (IERR .NE. 0) STOP 1
+C
+C     Pillar 1: JSON A4 parse, DOUBLE PRECISION & LOGICAL KV, JCS ser
+      CALL FS4JPR(JIN, 16, IHND, IERR)
+      IF (IERR .NE. 0) STOP 1
+      DVAL = 4.25D0
+      LVAL = .TRUE.
+      CALL FS4JKV(.TRUE., IHND, KEYD, 1, .FALSE., DVAL, LVAL, IERR)
+      CALL FS4JKV(.TRUE., IHND, KEYB, 1, .TRUE., DVAL, LVAL, IERR)
+      CALL FS4JKV(.FALSE., IHND, KEYD, 1, .FALSE., DOUT, LOUTB, IERR)
+      CALL FS4JKV(.FALSE., IHND, KEYB, 1, .TRUE., DOUT, LOUTB, IERR)
+      IF ((IERR .NE. 0) .OR. (.NOT. LOUTB)) STOP 1
+      CALL FS4JSR(IHND, 2, JOUT, 96, LOUT, IERR)
+      IF (IERR .NE. 0) STOP 1
+C
+C     Pillar 3: Enum <-> A4
+      IOUT = 0
+      CALL FS4ENM(1, IENM, 1, ENAM, 4, IOUT, IERR)
+      CALL FS4ENM(2, IENM, 7, EV1, 4, 0, IERR)
+      CALL FS4ENM(3, IENM, 7, EWIR, 16, LOUT, IERR)
+      CALL FS4ENM(4, IENM, IOUT, EWIR, LOUT, 0, IERR)
+      IF (IOUT .NE. 7) STOP 1
+C
+C     Pillar 2: Named COMMON /REC4CM/ <-> JSON
+      CALL FS4RCR(RNAM, 2, 5, IMET, IREC, IERR)
+      IDREC(1) = 1
+      IDREC(2) = 2
+      ISREC(1) = 7
+      ISREC(2) = 7
+      DREC(1) = 12.5D0
+      DREC(2) = 25.0D0
+      CALL FS4RBI(IMET, IREC, FN1, 2, 3, IDREC, 4, 4, -1, IERR)
+      CALL FS4RBI(IMET, IREC, FN2, 2, 15, ISREC, 4, 4, IENM, IERR)
+      CALL FS4RBD(IMET, IREC, FN3, 3, DREC, 8, IERR)
+      CALL FS4RJS(.TRUE., IMET, IREC, JOUT, 96, LOUT, IERR)
+      DREC(1) = 0.0D0
+      CALL FS4RJS(.FALSE., IMET, IREC, JOUT, LOUT, LOUT, IERR)
+      IF (DABS(DREC(1) - 12.5D0) .GT. 1.0D-9) STOP 1
+C
+C     Pillar 4: :memory: SQLite via BLOCK DATA + 2D matrix + COMMON SOA
+      CALL FS4QEX(0, IDB, QDDL, 0, IERR)
+      CALL FS4QEX(3, IDB, QDDL, 33, IERR)
+      CALL FS4QSD(IDB, QSC, 11, DOUT, LNULL, IERR)
+      IF (LNULL .OR. (DABS(DOUT - 2.75D0) .GT. 1.0D-9)) STOP 1
+      DMAT(1, 1) = 1.0D0
+      DMAT(2, 1) = 2.0D0
+      DMAT(3, 1) = 99.0D0
+      DMAT(1, 2) = 3.0D0
+      DMAT(2, 2) = 4.0D0
+      DMAT(3, 2) = 88.0D0
+      CALL FS4QMX(.TRUE., IDB, QINS, 28, DMAT, 3, 2, 2, NOUT, IERR)
+      CALL FS4QMX(.FALSE., IDB, QSEL, 20, DHYD, 3, 2, 2, NOUT, IERR)
+      IF ((NOUT .NE. 2) .OR. (DABS(DHYD(2, 2) - 4.0D0) .GT. 1.0D-9))
+     1 STOP 1
+      CALL FS4QRC(.FALSE., IDB, 0, IMET, IREC, 1, QRHY, 16, NOUT, IERR)
+      CALL FS4QRC(.FALSE., IDB, 2, IMET, IREC, 2, QRHY, 16, NOUT, IERR)
+      DREC(2) = 0.0D0
+      CALL FS4QRC(.TRUE., IDB, 2, IMET, IREC, 2, QRHY, 16, NOUT, IERR)
+      IF ((NOUT .NE. 2) .OR. (DABS(DREC(2) - 25.0D0) .GT. 1.0D-9))
+     1 STOP 1
+      CALL FS4QEX(2, IDB, QDDL, 0, IERR)
+      CALL FS4CLN(IERR)
+      IF (IERR .NE. 0) STOP 1
+      END
