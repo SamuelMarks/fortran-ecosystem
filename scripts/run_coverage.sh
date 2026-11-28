@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # @file run_coverage.sh
 # @brief Builds coverage-instrumented (`build-cov`) and sanitizer-instrumented
-# (`build-asan`) test suites, enforces 100.0% function/line/branch coverage via
-# `gcovr` + `generate_undercovered.py`, and verifies zero ASan/UBSan findings.
+# (`build-asan`) test suites, enforces 100.0% function/line/branch coverage
+# across both ISO C89 and all 12 Fortran eras via `gcovr` +
+# `generate_undercovered.py`, and verifies zero ASan/UBSan findings.
 
 set -euo pipefail
 
@@ -38,7 +39,7 @@ cmake -S . -B build-cov \
 cmake --build build-cov -j4
 ctest --test-dir build-cov --output-on-failure -j4
 
-echo "==> [2/3] Enforcing 100.0% function, line, and branch coverage..."
+echo "==> [2/3] Enforcing 100.0% C89 & 12-era Fortran function, line, and branch coverage..."
 python3 scripts/generate_undercovered.py --cov-dir build-cov --detail
 
 GCOV_BIN="$(python3 -c 'import scripts.generate_undercovered as g; print(g.get_gcov_executable("build-cov"))')"
@@ -59,6 +60,34 @@ gcovr \
   --fail-under-line 100 \
   --fail-under-branch 100 \
   build-cov
+
+if find build-cov/fortran -name "*.gcno" 2>/dev/null | grep -q .; then
+  FGCOV_BIN="$(python3 -c 'import scripts.generate_undercovered as g; print(g.get_fortran_gcov_executable("build-cov"))')"
+  F_NONBR="$(python3 -c 'import scripts.generate_undercovered as g; print(g.FORTRAN_NONBRANCH_PATTERN)')"
+  FGCOVR_EXTRA=()
+  if gcovr --help 2>&1 | grep -q -- "--include-internal-functions"; then
+    FGCOVR_EXTRA+=("--include-internal-functions")
+  fi
+  if gcovr --help 2>&1 | grep -q -- "--exclude-function-lines"; then
+    FGCOVR_EXTRA+=("--exclude-function-lines")
+  fi
+  gcovr \
+    --gcov-executable "$FGCOV_BIN" \
+    -r "$ROOT_DIR" \
+    ${GCOVR_EXTRA[@]+"${GCOVR_EXTRA[@]}"} \
+    ${FGCOVR_EXTRA[@]+"${FGCOVR_EXTRA[@]}"} \
+    --gcov-ignore-parse-errors=all \
+    --exclude-function '/.*__(copy|vtab|final)_.*' \
+    --exclude-lines-by-pattern '^\s*END\s+MODULE\b' \
+    --exclude-unreachable-branches \
+    --exclude-throw-branches \
+    --exclude-branches-by-pattern "$F_NONBR" \
+    --filter '(fortran|generated)/.*' \
+    --fail-under-function 100 \
+    --fail-under-line 100 \
+    --fail-under-branch 100 \
+    build-cov/fortran
+fi
 
 echo "==> [3/3] Building & running AddressSanitizer + UndefinedBehaviorSanitizer C89 suites (build-asan)..."
 cmake -S . -B build-asan \

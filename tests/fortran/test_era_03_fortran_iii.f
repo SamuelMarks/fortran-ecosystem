@@ -2,6 +2,7 @@ C @file test_era_03_fortran_iii.f
 C @brief End-to-end 1958-61 IBM FORTRAN III test suite exercising
 C IFS3BM boolean bitmasks, IFS3PC/FS3PSH streaming push JSON, packed A4
 C Hollerith enum/record/SQL serde, and negative branches.
+      COMMON /TS3RCM/ IDSO, ISTO
       DIMENSION ICH1(2), ICH2(2), IPTR(2), JOUT(16), ENAM(1), EV1(2)
       DIMENSION EWIR(4), RNAM(1), FN1(1), FN2(1), URLM(2), QSC(3)
       DIMENSION QHY(4), IDSO(2), ISTO(2)

@@ -79,6 +79,7 @@ target_link_libraries(fortran_serde_f2018 PUBLIC fortran_serde_f2008)
 fortran_serde_add_era_lib(fortran_serde_f2023 f2023 "${FORTRAN_SERDE_F2023_FLAGS}"
   era/f2023/fortran_serde_f2023.f90
 )
+set_target_properties(fortran_serde_f2023 PROPERTIES Fortran_PREPROCESS ON)
 target_link_libraries(fortran_serde_f2023 PUBLIC fortran_serde_f2018)
 foreach(_f23_cap
     FORTRAN_SERDE_HAS_F2023_F_C_STRING

@@ -6,6 +6,8 @@ C constants, logical IF, named COMMON record<->JSON/SQL, and 2D
 C column-major DOUBLE PRECISION matrix SQL/JSON serde.
 C
 C @brief Initializes /FSR4CM/ default dialect and Hollerith constants.
+C @class FSR4CM Shared FORTRAN IV dialect, status, `:memory:` Hollerith
+C URL (`I4MEMU`), and initialization flag (`L4INIT`) COMMON block.
       BLOCK DATA FSR4BD
       INTEGER I4DIAL, I4LAST, I4MEMU
       LOGICAL L4INIT
@@ -24,7 +26,7 @@ C @param IERR Receives 0 on success or positive error code.
       COMMON /FSR4CM/ I4DIAL, I4LAST, I4MEMU(2), L4INIT
       CALL FSRINI(IERR)
       I4LAST = IERR
-      IF (IERR .EQ. 0) L4INIT = .TRUE.
+      L4INIT = (IERR .EQ. 0)
       RETURN
       END
 C

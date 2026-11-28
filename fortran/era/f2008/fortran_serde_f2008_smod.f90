@@ -9,6 +9,12 @@ SUBMODULE (fortran_serde_f2008) fortran_serde_f2008_smod
 CONTAINS
 
   !> @brief Implements `fserde2008_mat_to_json`.
+  !> @param[in] mat `CONTIGUOUS` 2D `REAL(REAL64)` buffer.
+  !> @param[in] n_rows Active row count (`<= SIZE(mat, 1)`).
+  !> @param[in] n_cols Active column count (`<= SIZE(mat, 2)`).
+  !> @param[in] order Wire ordering (`fortran_serde_order_col_major` or `row_major`).
+  !> @param[inout] out_jmat Receives 2D `fserde_json` array handle.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_mat_to_json
     INTEGER(C_INT32_T) :: ldr, rel_rc
     ldr = INT(SIZE(mat, 1), KIND=C_INT32_T)
@@ -24,6 +30,12 @@ CONTAINS
   END PROCEDURE fserde2008_mat_to_json
 
   !> @brief Implements `fserde2008_mat_from_json`.
+  !> @param[in] jmat Source 2D `fserde_json` array handle.
+  !> @param[in] order Wire ordering (`col_major` or `row_major`).
+  !> @param[inout] out_mat `CONTIGUOUS` destination 2D `REAL(REAL64)` buffer.
+  !> @param[out] out_rows Receives hydrated row count.
+  !> @param[out] out_cols Receives hydrated column count.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_mat_from_json
     INTEGER(C_INT32_T) :: ldr, max_c
     ldr = INT(SIZE(out_mat, 1), KIND=C_INT32_T)
@@ -33,6 +45,12 @@ CONTAINS
   END PROCEDURE fserde2008_mat_from_json
 
   !> @brief Implements `fserde2008_sql_insert_mat`.
+  !> @param[in] sess Active `fserde_sql_session`.
+  !> @param[in] sql_ins Parameterized `INSERT` SQL.
+  !> @param[in] mat `CONTIGUOUS` 2D `REAL(REAL64)` buffer.
+  !> @param[in] n_rows Active row count (`<= SIZE(mat, 1)`).
+  !> @param[in] n_cols Active column count (`<= SIZE(mat, 2)`).
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_sql_insert_mat
     INTEGER(C_INT32_T) :: ldr, dummy_rows
     ldr = INT(SIZE(mat, 1), KIND=C_INT32_T)
@@ -48,6 +66,13 @@ CONTAINS
   END PROCEDURE fserde2008_sql_insert_mat
 
   !> @brief Implements `fserde2008_sql_query_mat`.
+  !> @param[in] sess Active `fserde_sql_session`.
+  !> @param[in] sql_sel Multi-column `SELECT` SQL.
+  !> @param[inout] out_mat `CONTIGUOUS` destination 2D `REAL(REAL64)` buffer.
+  !> @param[in] max_rows Maximum rows to hydrate (`<= SIZE(out_mat, 1)`).
+  !> @param[in] n_cols Expected column count (`<= SIZE(out_mat, 2)`).
+  !> @param[out] out_rows Receives hydrated row count.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_sql_query_mat
     INTEGER(C_INT32_T) :: ldr
     ldr = INT(SIZE(out_mat, 1), KIND=C_INT32_T)
@@ -63,6 +88,9 @@ CONTAINS
   END PROCEDURE fserde2008_sql_query_mat
 
   !> @brief Implements `fserde2008_vec_to_json`.
+  !> @param[in] vec `CONTIGUOUS` 1D `REAL(REAL64)` vector.
+  !> @param[inout] out_jarr Receives `fserde_json` array.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_vec_to_json
     TYPE(C_PTR) :: vptr
     INTEGER(C_INT32_T) :: n, rel_rc
@@ -78,6 +106,10 @@ CONTAINS
   END PROCEDURE fserde2008_vec_to_json
 
   !> @brief Implements `fserde2008_vec_from_json`.
+  !> @param[in] jarr Source `fserde_json` array.
+  !> @param[inout] out_vec `CONTIGUOUS` destination 1D `REAL(REAL64)` vector.
+  !> @param[out] out_count Receives hydrated element count.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_vec_from_json
     TYPE(C_PTR) :: vptr
     INTEGER(C_INT32_T) :: cap
@@ -91,6 +123,10 @@ CONTAINS
   END PROCEDURE fserde2008_vec_from_json
 
   !> @brief Implements `fserde2008_enum_vec_to_str`.
+  !> @param[in] emeta Active `fserde_enum_meta`.
+  !> @param[in] codes `CONTIGUOUS` 1D `INTEGER(INT32)` enum array.
+  !> @param[out] out_strs `CONTIGUOUS` 1D `CHARACTER(LEN=*)` output array.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_enum_vec_to_str
     INTEGER(C_INT32_T) :: n, stride
     n = INT(MIN(SIZE(codes), SIZE(out_strs)), KIND=C_INT32_T)
@@ -104,6 +140,10 @@ CONTAINS
   END PROCEDURE fserde2008_enum_vec_to_str
 
   !> @brief Implements `fserde2008_enum_vec_from_str`.
+  !> @param[in] emeta Active `fserde_enum_meta`.
+  !> @param[in] strs `CONTIGUOUS` 1D `CHARACTER(LEN=*)` input array.
+  !> @param[out] out_codes `CONTIGUOUS` 1D `INTEGER(INT32)` output enum array.
+  !> @return `fortran_serde_ok` or error code.
   MODULE PROCEDURE fserde2008_enum_vec_from_str
     INTEGER(C_INT32_T) :: n, stride
     n = INT(MIN(SIZE(strs), SIZE(out_codes)), KIND=C_INT32_T)

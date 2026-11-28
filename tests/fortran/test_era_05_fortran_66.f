@@ -10,6 +10,7 @@ C plus negative branches using 1-trip-safe DO loops and pure Hollerith.
       INTEGER HNAM(2), HV1(2), HV2(2), HWIR(4), HRNM(2), HFID(2)
       INTEGER HFST(2), HFVL(2), HMEM(2), HQSC(9), HQHY(11)
       DOUBLE PRECISION DRVL(1), DSVL(2), DQVL
+      COMMON /TS6RCM/ DRVL, DSVL, IRID, IRST, ISID, ISST
       DATA HJSN /4H{"k", 4H:77,, 4H"a":, 4H[5,9, 4H]}  ,
      1           4H    , 4H    , 4H    /
       DATA HPTR /4H/a/1, 4H    /

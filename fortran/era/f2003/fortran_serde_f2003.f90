@@ -49,15 +49,25 @@ MODULE fortran_serde_f2003
     !> @brief Positive 31-bit `JSON_VAL` handle (`0` when unallocated).
     INTEGER(C_INT32_T) :: handle = 0_C_INT32_T
   CONTAINS
+    !> @brief Parses a JSON text buffer into `self`.
     PROCEDURE :: parse => f2003_json_parse
+    !> @brief Serializes `self` into an allocatable JSON string.
     PROCEDURE :: serialize => f2003_json_serialize
+    !> @brief Evaluates an RFC 6901 JSON Pointer into a borrowed view.
     PROCEDURE :: pointer_get => f2003_json_pointer_get
+    !> @brief Evaluates an RFC 9535 JSONPath query on `self`.
     PROCEDURE :: jsonpath => f2003_json_jsonpath
+    !> @brief Adopts ownership of a raw `JSON_Value *` (`TYPE(C_PTR)`).
     PROCEDURE :: adopt_raw => f2003_json_adopt_raw
+    !> @brief Wraps a borrowed `JSON_Value *` (`TYPE(C_PTR)`) without owning it.
     PROCEDURE :: borrow_raw => f2003_json_borrow_raw
+    !> @brief Borrows the underlying `JSON_Value *` (`TYPE(C_PTR)`).
     PROCEDURE :: to_raw => f2003_json_to_raw
+    !> @brief Detaches the owned `JSON_Value *` (`TYPE(C_PTR)`) zero-copy.
     PROCEDURE :: detach_raw => f2003_json_detach_raw
+    !> @brief Releases `self%handle` if active.
     PROCEDURE :: release => f2003_json_release
+    !> @brief Automatic RAII destructor for `fserde_json`.
     FINAL :: f2003_json_final
   END TYPE fserde_json
 
@@ -67,14 +77,23 @@ MODULE fortran_serde_f2003
     !> @brief Positive 31-bit `ENUM_META` handle (`0` when unallocated).
     INTEGER(C_INT32_T) :: handle = 0_C_INT32_T
   CONTAINS
+    !> @brief Initializes a new enum reflection descriptor.
     PROCEDURE :: create => f2003_enum_create
+    !> @brief Registers a `BIND(C)` enumerator variant.
     PROCEDURE :: add_variant => f2003_enum_add_variant
+    !> @brief Appends an alternative deserialization wire alias.
     PROCEDURE :: add_alias => f2003_enum_add_alias
+    !> @brief Designates a variant as `@serde(other)` fallback.
     PROCEDURE :: set_other => f2003_enum_set_other
+    !> @brief Formats an enumerator code into its allocatable wire string.
     PROCEDURE :: to_str => f2003_enum_to_str
+    !> @brief Parses a wire string into its enumerator integer code.
     PROCEDURE :: from_str => f2003_enum_from_str
+    !> @brief Emits an OpenAPI 3.2 `enum` JSON Schema object.
     PROCEDURE :: to_schema => f2003_enum_to_schema
+    !> @brief Releases `self%handle` if active.
     PROCEDURE :: release => f2003_enum_release
+    !> @brief Automatic RAII destructor for `fserde_enum_meta`.
     FINAL :: f2003_enum_final
   END TYPE fserde_enum_meta
 
@@ -85,20 +104,35 @@ MODULE fortran_serde_f2003
     !> @brief Positive 31-bit `STRUCT_META` handle (`0` when unallocated).
     INTEGER(C_INT32_T) :: handle = 0_C_INT32_T
   CONTAINS
+    !> @brief Initializes a new struct/table reflection descriptor.
     PROCEDURE :: create => f2003_struct_create
+    !> @brief Appends an offset-based component field descriptor.
     PROCEDURE :: add_field => f2003_struct_add_field
+    !> @brief Marks a 1-based field index as SQL `PRIMARY KEY`.
     PROCEDURE :: set_pk => f2003_struct_set_pk
+    !> @brief Links an `fserde_enum_meta` descriptor onto an enum field.
     PROCEDURE :: set_enum_ref => f2003_struct_set_enum_ref
+    !> @brief Appends an alternative JSON/SQL field alias.
     PROCEDURE :: add_alias => f2003_struct_add_alias
+    !> @brief Serializes a `TYPE, BIND(C)` struct into a `fserde_json` DOM node.
     PROCEDURE :: to_json_val => f2003_struct_to_json_val
+    !> @brief Serializes a `TYPE, BIND(C)` struct into an allocatable JSON string.
     PROCEDURE :: to_json_str => f2003_struct_to_json_str
+    !> @brief Deserializes JSON text into a `TYPE, BIND(C)` struct.
     PROCEDURE :: from_json_str => f2003_struct_from_json_str
+    !> @brief Serializes a contiguous `TYPE, BIND(C)` array into a `JSONArray`.
     PROCEDURE :: array_to_json => f2003_struct_array_to_json
+    !> @brief Hydrates a contiguous `TYPE, BIND(C)` array from a `JSONArray`.
     PROCEDURE :: array_from_json => f2003_struct_array_from_json
+    !> @brief Emits an OpenAPI 3.2 / Draft 2020-12 JSON Schema object.
     PROCEDURE :: to_schema => f2003_struct_to_schema
+    !> @brief Generates dialect `CREATE TABLE` SQL DDL.
     PROCEDURE :: to_ddl => f2003_struct_to_ddl
+    !> @brief Renders parameterized dialect DML (`INSERT`/`UPSERT`/`UPDATE`/etc.).
     PROCEDURE :: render_dml => f2003_struct_render_dml
+    !> @brief Releases `self%handle` if active.
     PROCEDURE :: release => f2003_struct_release
+    !> @brief Automatic RAII destructor for `fserde_struct_meta`.
     FINAL :: f2003_struct_final
   END TYPE fserde_struct_meta
 
@@ -113,16 +147,27 @@ MODULE fortran_serde_f2003
     !> @brief Active SQL dialect (`fortran_serde_dialect_*`).
     INTEGER(C_INT32_T) :: dialect = fortran_serde_dialect_sqlite
   CONTAINS
+    !> @brief Opens an owned database connection from a URL.
     PROCEDURE :: open => f2003_sql_open
+    !> @brief Zero-copy borrows an active `fortran-orm` / `c-orm` DB handle.
     PROCEDURE :: borrow_orm_db => f2003_sql_borrow_orm
+    !> @brief Executes raw SQL DDL/DML text.
     PROCEDURE :: exec => f2003_sql_exec
+    !> @brief Generates and executes `CREATE TABLE` DDL for `meta`.
     PROCEDURE :: exec_ddl => f2003_sql_exec_ddl
+    !> @brief Executes parameterized `INSERT`/`UPSERT`/`UPDATE`/`DELETE` for a struct.
     PROCEDURE :: exec_struct => f2003_sql_exec_struct
+    !> @brief Hydrates a single `TYPE, BIND(C)` struct from a SQL query.
     PROCEDURE :: query_struct => f2003_sql_query_struct
+    !> @brief Chunked bulk-persists a contiguous `TYPE, BIND(C)` struct array.
     PROCEDURE :: bulk_structs => f2003_sql_bulk_structs
+    !> @brief Hydrates (or pre-counts) a contiguous `TYPE, BIND(C)` struct array.
     PROCEDURE :: query_structs => f2003_sql_query_structs
+    !> @brief Hydrates a 64-bit integer scalar + `is_null` flag from SQL.
     PROCEDURE :: query_scalar_i64 => f2003_sql_query_i64
+    !> @brief Closes `self%db_ptr` if owned.
     PROCEDURE :: close => f2003_sql_close
+    !> @brief Automatic RAII destructor for `fserde_sql_session`.
     FINAL :: f2003_sql_final
   END TYPE fserde_sql_session
 
@@ -199,9 +244,7 @@ CONTAINS
       RETURN
     END IF
     ALLOCATE(CHARACTER(LEN=slen) :: out_str)
-    IF (slen > 0_C_INT32_T) THEN
-      rc = fortran_serde_json_serialize(self%handle, imod, out_str, slen, olen)
-    END IF
+    rc = fortran_serde_json_serialize(self%handle, imod, out_str, slen, olen)
   END FUNCTION f2003_json_serialize
 
   !> @brief Evaluates an RFC 6901 JSON Pointer on `self` into borrowed `out_view`.
@@ -404,8 +447,7 @@ CONTAINS
     rc = fortran_serde_enum_to_str(self%handle, int_val, buf, 256_C_INT32_T, &
         olen)
     IF (rc == fortran_serde_ok) THEN
-      ALLOCATE(CHARACTER(LEN=olen) :: out_str)
-      IF (olen > 0_C_INT32_T) out_str = buf(1:olen)
+      out_str = buf(1:olen)
     ELSE
       ALLOCATE(CHARACTER(LEN=0) :: out_str)
     END IF
@@ -600,9 +642,7 @@ CONTAINS
     rc = fortran_serde_json_serialized_len(hj, imod, slen)
     IF (rc == fortran_serde_ok) THEN
       ALLOCATE(CHARACTER(LEN=slen) :: out_str)
-      IF (slen > 0_C_INT32_T) THEN
-        rc = fortran_serde_json_serialize(hj, imod, out_str, slen, olen)
-      END IF
+      rc = fortran_serde_json_serialize(hj, imod, out_str, slen, olen)
     ELSE
       ALLOCATE(CHARACTER(LEN=0) :: out_str)
     END IF
@@ -693,8 +733,7 @@ CONTAINS
     rc = fortran_serde_sql_struct_to_ddl(dialect, self%handle, buf, &
         4096_C_INT32_T, olen)
     IF (rc == fortran_serde_ok) THEN
-      ALLOCATE(CHARACTER(LEN=olen) :: out_ddl)
-      IF (olen > 0_C_INT32_T) out_ddl = buf(1:olen)
+      out_ddl = buf(1:olen)
     ELSE
       ALLOCATE(CHARACTER(LEN=0) :: out_ddl)
     END IF
@@ -720,8 +759,7 @@ CONTAINS
     rc = fortran_serde_sql_struct_render_dml(dialect, dml_op, self%handle, &
         struct_ptr, 0_C_INT32_T, 0_C_INT32_T, buf, 4096_C_INT32_T, olen)
     IF (rc == fortran_serde_ok) THEN
-      ALLOCATE(CHARACTER(LEN=olen) :: out_sql)
-      IF (olen > 0_C_INT32_T) out_sql = buf(1:olen)
+      out_sql = buf(1:olen)
     ELSE
       ALLOCATE(CHARACTER(LEN=0) :: out_sql)
     END IF

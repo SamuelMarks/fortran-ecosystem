@@ -204,7 +204,7 @@ MODULE fortran_serde_f90
       INTEGER, INTENT(IN) :: isz
       INTEGER, INTENT(IN) :: istr
       INTEGER, INTENT(IN) :: iref
-      INTEGER, DIMENSION(*), INTENT(INOUT) :: data
+      INTEGER, DIMENSION(*), TARGET, INTENT(INOUT) :: data
       INTEGER, INTENT(OUT) :: ierr
     END SUBROUTINE fserde_f90_rec_field
 
@@ -222,7 +222,7 @@ MODULE fortran_serde_f90
       CHARACTER(LEN=*), INTENT(IN) :: fnam
       INTEGER, INTENT(IN) :: ioff
       INTEGER, INTENT(IN) :: istr
-      CHARACTER(LEN=*), INTENT(INOUT) :: chvar
+      CHARACTER(LEN=*), TARGET, INTENT(INOUT) :: chvar
       INTEGER, INTENT(OUT) :: ierr
     END SUBROUTINE fserde_f90_rec_char
 
@@ -446,7 +446,7 @@ MODULE fortran_serde_f90
         nout, ierr)
       INTEGER, INTENT(IN) :: idb
       INTEGER, INTENT(IN) :: imod
-      CHARACTER(LEN=*), INTENT(INOUT) :: sql
+      CHARACTER(LEN=*) :: sql
       DOUBLE PRECISION, DIMENSION(*), INTENT(INOUT) :: dvec
       INTEGER, INTENT(IN) :: ldr
       INTEGER, INTENT(IN) :: nrow
@@ -733,7 +733,7 @@ CONTAINS
       is_soa)
     TYPE(fserde90_record_t), INTENT(IN) :: rec
     CHARACTER(LEN=*), INTENT(IN) :: fname
-    INTEGER, DIMENSION(*), INTENT(INOUT) :: slot
+    INTEGER, DIMENSION(*), TARGET, INTENT(INOUT) :: slot
     TYPE(fserde90_err_t), INTENT(OUT) :: err
     LOGICAL, INTENT(IN), OPTIONAL :: is_pk
     TYPE(fserde90_enum_t), INTENT(IN), OPTIONAL :: enum_meta
@@ -765,7 +765,7 @@ CONTAINS
   SUBROUTINE fserde90_rec_add_char(rec, fname, chvar, err, is_soa)
     TYPE(fserde90_record_t), INTENT(IN) :: rec
     CHARACTER(LEN=*), INTENT(IN) :: fname
-    CHARACTER(LEN=*), INTENT(INOUT) :: chvar
+    CHARACTER(LEN=*), TARGET, INTENT(INOUT) :: chvar
     TYPE(fserde90_err_t), INTENT(OUT) :: err
     LOGICAL, INTENT(IN), OPTIONAL :: is_soa
     INTEGER :: istr
@@ -1033,10 +1033,8 @@ CONTAINS
     CHARACTER(LEN=*), INTENT(IN) :: ins_sql
     DOUBLE PRECISION, DIMENSION(:, :), INTENT(INOUT) :: mat
     TYPE(fserde90_err_t), INTENT(OUT) :: err
-    CHARACTER(LEN=512) :: sbuf
     INTEGER :: nout
-    sbuf = ins_sql
-    CALL fserde_f90_sql_mat(sess%db_slot, 1, sbuf, mat, SIZE(mat, 1), &
+    CALL fserde_f90_sql_mat(sess%db_slot, 1, ins_sql, mat, SIZE(mat, 1), &
         SIZE(mat, 1), SIZE(mat, 2), nout, err%code)
   END SUBROUTINE f90_sql_ins_mat
 
@@ -1052,9 +1050,7 @@ CONTAINS
     DOUBLE PRECISION, DIMENSION(:, :), INTENT(INOUT) :: out_mat
     INTEGER, INTENT(OUT) :: out_rows
     TYPE(fserde90_err_t), INTENT(OUT) :: err
-    CHARACTER(LEN=512) :: sbuf
-    sbuf = sel_sql
-    CALL fserde_f90_sql_mat(sess%db_slot, 2, sbuf, out_mat, &
+    CALL fserde_f90_sql_mat(sess%db_slot, 2, sel_sql, out_mat, &
         SIZE(out_mat, 1), SIZE(out_mat, 1), SIZE(out_mat, 2), out_rows, &
         err%code)
   END SUBROUTINE f90_sql_qry_mat

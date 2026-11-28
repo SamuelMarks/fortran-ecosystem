@@ -161,24 +161,29 @@ CONTAINS
   !> @param out_json Destination JSON array text buffer.
   !> @param out_len Receives JSON byte length.
   !> @param out_status Receives `fserde95_handle_t` with `last_err`.
+  !> @param table_name Optional SQL table name (defaults to `'f95_items'`).
   SUBROUTINE fserde95_roundtrip_soa_sql_json(ids, enums, names, enm, &
-      out_json, out_len, out_status)
-    INTEGER, DIMENSION(:), INTENT(INOUT) :: ids
-    INTEGER, DIMENSION(:), INTENT(INOUT) :: enums
-    CHARACTER(LEN=*), DIMENSION(:), INTENT(INOUT) :: names
+      out_json, out_len, out_status, table_name)
+    INTEGER, DIMENSION(:), TARGET, INTENT(INOUT) :: ids
+    INTEGER, DIMENSION(:), TARGET, INTENT(INOUT) :: enums
+    CHARACTER(LEN=*), DIMENSION(:), TARGET, INTENT(INOUT) :: names
     TYPE(fserde90_enum_t), INTENT(IN) :: enm
     CHARACTER(LEN=*), INTENT(OUT) :: out_json
     INTEGER, INTENT(OUT) :: out_len
     TYPE(fserde95_handle_t), INTENT(OUT) :: out_status
+    CHARACTER(LEN=*), INTENT(IN), OPTIONAL :: table_name
     TYPE(fserde90_record_t) :: rec
     TYPE(fserde90_sql_t) :: sess
     TYPE(fserde90_json_t) :: jarr
     TYPE(fserde90_err_t) :: err, cerr
+    CHARACTER(LEN=64) :: tname
     INTEGER :: nrows, hyd_rows
 
     nrows = SIZE(ids)
     out_len = 0
-    CALL fserde90_rec_new('f95_items', rec, err)
+    tname = 'f95_items'
+    IF (PRESENT(table_name)) tname = table_name
+    CALL fserde90_rec_new(TRIM(tname), rec, err)
     IF (.NOT. fserde95_is_ok(err%code)) THEN
       out_status%last_err = err%code
       RETURN
@@ -200,8 +205,8 @@ CONTAINS
       FORALL (hyd_rows = 1:nrows)
         ids(hyd_rows) = 0
       END FORALL
-      CALL fserde90_from_sql(sess, 'SELECT id, status, name FROM f95_items ' &
-          // 'ORDER BY id', rec, nrows, hyd_rows, err)
+      CALL fserde90_from_sql(sess, 'SELECT id, status, name FROM ' &
+          // TRIM(tname) // ' ORDER BY id', rec, nrows, hyd_rows, err)
     END IF
     IF (fserde95_is_ok(err%code)) THEN
       CALL fserde90_to_json(rec, hyd_rows, jarr, err)

@@ -352,7 +352,7 @@ def map_clang_type(ctype, known_structs, known_enums):
         TypeKind.BOOL: KIND_BOOL,
         TypeKind.CHAR_S: KIND_INT8,
         TypeKind.SCHAR: KIND_INT8,
-        TypeKind.CHAR_U: KIND_UINT8,
+        TypeKind.CHAR_U: KIND_INT8,
         TypeKind.UCHAR: KIND_UINT8,
         TypeKind.SHORT: KIND_INT16,
         TypeKind.USHORT: KIND_UINT16,

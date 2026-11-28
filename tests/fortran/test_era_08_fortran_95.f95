@@ -16,10 +16,11 @@ PROGRAM test_era_08_fortran_95
   INTEGER :: rc, i, jlen
   INTEGER, DIMENSION(2, 2) :: codes_2d, parsed_2d
   CHARACTER(LEN=fserde95_wire_len), DIMENSION(2, 2) :: wires_2d
-  INTEGER, DIMENSION(3) :: e_arr, jtypes, ids, sts
+  INTEGER, DIMENSION(3) :: e_arr, jtypes
+  INTEGER, DIMENSION(3), TARGET :: ids, sts
   LOGICAL, DIMENSION(3) :: ok_mask, cont_mask
   DOUBLE PRECISION, DIMENSION(2, 2) :: m_src, m_dst
-  CHARACTER(LEN=16), DIMENSION(3) :: names
+  CHARACTER(LEN=16), DIMENSION(3), TARGET :: names
   CHARACTER(LEN=512) :: jout
 
   ! PURE ELEMENTAL status & JSON container predicates across arrays
@@ -53,6 +54,9 @@ PROGRAM test_era_08_fortran_95
   IF (parsed_2d(2, 2) /= 99) STOP 9
 
   CALL fserde95_pure_enum_add(tbl_strict, 1, 'one', rc)
+  CALL fserde95_pure_enum_add(tbl_strict, 2, '123456789012345678901234', rc)
+  CALL fserde95_pure_enum_add(tbl_strict, 3, '', rc)
+  IF (fserde95_pure_enum_from_str(tbl_strict, '') /= 3) STOP 10
   IF (fserde95_pure_enum_from_str(tbl_strict, 'missing') /= -1) STOP 10
 
   DO i = 1, fserde95_max_variants
@@ -62,15 +66,17 @@ PROGRAM test_era_08_fortran_95
   CALL fserde95_pure_enum_add(tbl_full, 999, 'overflow', rc)
   IF (rc /= 25) STOP 12
 
-  ! PURE FORALL 2D matrix affine transform
+  ! PURE FORALL 2D matrix affine transform (non-empty and 0-sized)
   m_src(1, 1) = 1.0D0
   m_src(2, 1) = 2.0D0
   m_src(1, 2) = 3.0D0
   m_src(2, 2) = 4.0D0
   CALL fserde95_forall_scale_matrix(m_src, 2.0D0, 0.5D0, m_dst)
   IF (ABS(m_dst(2, 2) - 8.5D0) > 1.0D-9) STOP 13
+  CALL fserde95_forall_scale_matrix(m_src(1:0, 1:0), 2.0D0, 0.5D0, &
+      m_dst(1:0, 1:0))
 
-  ! End-to-end SOA <-> SQLite <-> JSON roundtrip
+  ! End-to-end SOA <-> SQLite <-> JSON roundtrip (contiguous + stride-2 slice)
   CALL fserde90_init(err)
   CALL fserde90_enum_new('F95St', enm, err)
   CALL fserde90_enum_add(enm, 'Ready', 1, err)
@@ -83,7 +89,12 @@ PROGRAM test_era_08_fortran_95
   CALL fserde95_roundtrip_soa_sql_json(ids, sts, names, enm, jout, jlen, st)
   IF (st%last_err /= 0 .OR. jlen <= 10 .OR. ids(3) /= 3) STOP 14
 
-  ! Negative branch when enum handle is invalid (0) -> status captures error
+  ! Negative branch when DDL fails (`sqlite_master` reserved table name)
+  CALL fserde95_roundtrip_soa_sql_json(ids, sts, names, enm, jout, jlen, st, &
+      table_name='sqlite_master')
+  IF (st%last_err == 0) STOP 14
+
+  ! Negative branch when enum handle is invalid -> bulk insert fails
   bad_enm%handle = 999999
   CALL fserde95_roundtrip_soa_sql_json(ids, sts, names, bad_enm, jout, jlen, st)
   IF (st%last_err == 0) STOP 15
@@ -98,12 +109,12 @@ PROGRAM test_era_08_fortran_95
   CALL fserde90_cleanup(err)
   IF (err%code /= 0) STOP 17
 
-  ! Negative branch when 31-bit handle table is full (rec_new fails)
+  ! Negative branch when 31-bit handle table is full -> rec_new (needs 2) fails
   CALL fserde90_enum_new('F95St', enm, err)
   IF (err%code /= 0) STOP 18
-  DO i = 1, 5000
+  DO i = 1, 254
     CALL fserde90_enum_new('Fill', fill_enm, err)
-    IF (err%code /= 0) EXIT
+    IF (err%code /= 0) STOP 18
   END DO
   CALL fserde95_roundtrip_soa_sql_json(ids, sts, names, enm, jout, jlen, st)
   IF (st%last_err == 0) STOP 19

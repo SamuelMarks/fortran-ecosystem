@@ -9,7 +9,7 @@
 [![C Standard](https://img.shields.io/badge/C-ISO_C89_%2F_ANSI_C-informational)](CMakeLists.txt)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-brightgreen)](README.md)
 <!-- SHIELDS_END -->
-[![CI & Release](https://github.com/SamuelMarks/fortran-serde/actions/workflows/ci.yml/badge.svg)](.github/workflows/ci.yml)
+[![CI & Release](https://github.com/SamuelMarks/fortran-serde/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/fortran-serde/actions/workflows/ci.yml)
 
 Universal, zero-panic **ISO C89 (`-std=c89 -pedantic`) + 12-Standard FORTRAN / Fortran (`1957 IBM 704 FORTRAN I` through `ISO Fortran 2023`)** serialization, deserialization, runtime reflection, OpenAPI 3.2 / JSON Schema validation, and 5-dialect relational SQL hydration library.
 

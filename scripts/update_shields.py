@@ -13,7 +13,7 @@ from pathlib import Path
 
 
 def parse_coverage_from_ledger(ledger_path):
-    """Extract function, line, and branch coverage percentages from `UNDERCOVERED.md`.
+    """Extract minimum function, line, and branch coverage across C89 & Fortran from `UNDERCOVERED.md`.
 
     @param ledger_path `Path` to `UNDERCOVERED.md`.
     @return Tuple `(fn_pct, line_pct, branch_pct)` as floats.
@@ -21,13 +21,16 @@ def parse_coverage_from_ledger(ledger_path):
     if not ledger_path.is_file():
         return (100.0, 100.0, 100.0)
     txt = ledger_path.read_text(encoding="utf-8")
-    m = re.search(
-        r"\*\*C89 Core.*?\*\*\s*\|\s*\*\*([0-9.]+)%\*\*.*?\|\s*\*\*([0-9.]+)%\*\*.*?\|\s*\*\*([0-9.]+)%\*\*",
+    matches = re.findall(
+        r"\*\*(?:C89 Core|Fortran Standard Matrix).*?\*\*\s*\|\s*\*\*([0-9.]+)%\*\*.*?\|\s*\*\*([0-9.]+)%\*\*.*?\|\s*\*\*([0-9.]+)%\*\*",
         txt,
     )
-    if not m:
+    if not matches:
         return (100.0, 100.0, 100.0)
-    return (float(m.group(1)), float(m.group(2)), float(m.group(3)))
+    fn_pct = min(float(m[0]) for m in matches)
+    ln_pct = min(float(m[1]) for m in matches)
+    br_pct = min(float(m[2]) for m in matches)
+    return (fn_pct, ln_pct, br_pct)
 
 
 def badge_color(pct):

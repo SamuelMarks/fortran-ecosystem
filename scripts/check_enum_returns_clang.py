@@ -251,6 +251,8 @@ def collect_clang_args(idx):
         "../cdd-c/include",
         "../cdd-c/src",
         "../cdd-c/src/mocks",
+        "../cdd-c/build/include",
+        "../cdd-c/build/src",
         "../c-str-span/c_str_span",
         "../c-str-span/build/c_str_span",
         "../c89stringutils/c89stringutils",

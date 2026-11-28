@@ -6,6 +6,8 @@ C and SQL<->{scalar, vector, record, SOA record array} using CALL,
 C RETURN, COMMON, unpacked A1 arrays, and 3-way arithmetic IF.
 C
 C @brief Initializes FORTRAN II serde state and /FSR2CM/ status block.
+C @class FSR2CM Shared FORTRAN II status and active handle COMMON block
+C (`I2LAST`, `I2DBSL`, `I2JSHD`, `I2METD`, `I2RECD`, `I2ENMD`).
 C @param IERR Receives 0 on success or positive error code.
       SUBROUTINE FS2INI(IERR)
       COMMON /FSR2CM/ I2LAST, I2DBSL, I2JSHD, I2METD, I2RECD, I2ENMD

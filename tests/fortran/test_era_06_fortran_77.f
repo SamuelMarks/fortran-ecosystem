@@ -15,6 +15,8 @@ C (single + SOA/AOS arrays), 2D matrix SQL, and error branches.
       CHARACTER*64 SOUT, SQLO
       CHARACTER*256 JOUT
       COMMON /CM77DT/ CSCR, CID, CSTS, CLOG, CNAM
+      COMMON /CM77SO/ SID, SSTS
+      COMMON /CM77SN/ SNAM
 #ifdef FORTRAN_SERDE_HAS_DEC_STRUCTURE
 C @brief DEC STRUCTURE DTO for FORTRAN 77 byte-offset reflection tests.
       STRUCTURE /S77DTO/

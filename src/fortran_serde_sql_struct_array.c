@@ -344,7 +344,7 @@ fortran_serde_sql_struct_array_exec_bulk(
   if (rc != FORTRAN_SERDE_OK) {
     return rc;
   }
-  while (off < count && rc == FORTRAN_SERDE_OK) {
+  while (off < count) {
     fortran_serde_i32_t n = (count - off > csz) ? csz : (count - off);
     fortran_serde_i32_t hp = 0;
     fortran_serde_u32_t slen = 0u;
@@ -391,6 +391,9 @@ fortran_serde_sql_struct_array_exec_bulk(
       f1 = fortran_serde_free(sbuf);
       f2 = fortran_serde_sql_params_free(hp);
       rc = fortran_serde_error_keep(rc, fortran_serde_error_keep(f1, f2));
+    }
+    if (rc != FORTRAN_SERDE_OK) {
+      break;
     }
     off += n;
   }

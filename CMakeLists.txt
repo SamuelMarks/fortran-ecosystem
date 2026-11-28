@@ -46,6 +46,7 @@ include(FortranStandardsProbe)
 option(FORTRAN_SERDE_BUILD_TESTS "Build C89 and 12-era Fortran test suites" ON)
 option(FORTRAN_SERDE_BUILD_EXAMPLES "Build runnable multi-era Fortran examples" ON)
 option(FORTRAN_SERDE_ENABLE_COVERAGE "Enable GCC/GFortran/Clang coverage instrumentation" OFF)
+option(FORTRAN_SERDE_ENABLE_FORTRAN_COVERAGE "Enable Fortran-only coverage instrumentation on mixed Clang+GFortran hosts" OFF)
 option(FORTRAN_SERDE_ENABLE_ASAN "Enable AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 
 # Default c-orm driver options (SQLite linked in-process; PG/MySQL/ODBC/Db2 dynamic/AST)
@@ -123,13 +124,35 @@ if(TARGET c-orm)
   target_compile_definitions(c-orm PUBLIC C_ORM_TEST_ALLOCATOR=1)
 endif()
 
-if(TARGET c_cdd AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
-  get_target_property(_cdd_ico c_cdd INTERFACE_COMPILE_OPTIONS)
-  if(_cdd_ico)
-    list(REMOVE_ITEM _cdd_ico "-Wshorten-64-to-32")
-    set_target_properties(c_cdd PROPERTIES INTERFACE_COMPILE_OPTIONS "${_cdd_ico}")
+# Strip -Werror (and GNU-unsupported -Wshorten-64-to-32) from third-party
+# FetchContent targets so upstream warnings (e.g. glibc _FORTIFY_SOURCE
+# -Wrestrict in cdd-c) never break Release builds, while fortran-serde itself
+# enforces strict -Werror via FORTRAN_SERDE_C_STRICT_OPTIONS.
+foreach(_fs_dep_tgt
+    c89stringutils c89stringutils_compiler_flags
+    c_str_span c_str_span_compiler_flags
+    cfs cfs_build_flags
+    c_cdd cdd-c c_cdd_internal_flags c_cdd_compiler_flags
+    c-orm c-orm-async)
+  if(TARGET ${_fs_dep_tgt})
+    foreach(_fs_prop COMPILE_OPTIONS INTERFACE_COMPILE_OPTIONS)
+      get_target_property(_fs_opts ${_fs_dep_tgt} ${_fs_prop})
+      if(_fs_opts)
+        list(REMOVE_ITEM _fs_opts "-Werror")
+        string(REPLACE ":-Werror;" ":;" _fs_opts "${_fs_opts}")
+        string(REPLACE "-Werror;" "" _fs_opts "${_fs_opts}")
+        string(REPLACE ";-Werror" "" _fs_opts "${_fs_opts}")
+        string(REPLACE ":-Werror>" ":>" _fs_opts "${_fs_opts}")
+        if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+          list(REMOVE_ITEM _fs_opts "-Wshorten-64-to-32")
+          string(REPLACE ";-Wshorten-64-to-32" "" _fs_opts "${_fs_opts}")
+          string(REPLACE "-Wshorten-64-to-32;" "" _fs_opts "${_fs_opts}")
+        endif()
+        set_target_properties(${_fs_dep_tgt} PROPERTIES ${_fs_prop} "${_fs_opts}")
+      endif()
+    endforeach()
   endif()
-endif()
+endforeach()
 
 # Locate cdd-c source directory for internal serde/enum headers
 set(FORTRAN_SERDE_CDD_SRC_ROOT "${FORTRAN_SERDE_CDD_C_DIR}")
@@ -181,15 +204,20 @@ else()
     -Wmissing-prototypes
     -Wstrict-prototypes
     -Wold-style-definition
+    -Wconversion
+    -Wsign-conversion
+    -Wshadow
     -Wwrite-strings
     -Wcast-qual
+    -Wformat=2
+    -Wundef
   )
 endif()
 
 # Target-scoped coverage & sanitizer interface target (zero global flag pollution)
 add_library(fortran_serde_instrumentation INTERFACE)
 if(FORTRAN_SERDE_ENABLE_COVERAGE AND NOT MSVC)
-  if(CMAKE_C_COMPILER_ID STREQUAL CMAKE_Fortran_COMPILER_ID)
+  if(CMAKE_C_COMPILER_ID STREQUAL CMAKE_Fortran_COMPILER_ID OR FORTRAN_SERDE_HAS_COVERAGE_FLAG)
     target_compile_options(fortran_serde_instrumentation INTERFACE --coverage -O0 -g)
   else()
     target_compile_options(fortran_serde_instrumentation INTERFACE
@@ -206,6 +234,17 @@ if(FORTRAN_SERDE_ENABLE_COVERAGE AND NOT MSVC)
     if(EXISTS "${_clang_res_dir}/lib/darwin/libclang_rt.profile_osx.a")
       target_link_libraries(fortran_serde_instrumentation INTERFACE
         "${_clang_res_dir}/lib/darwin/libclang_rt.profile_osx.a")
+    endif()
+    if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU" AND FORTRAN_SERDE_HAS_COVERAGE_FLAG)
+      execute_process(
+        COMMAND "${CMAKE_Fortran_COMPILER}" -print-file-name=libgcov.a
+        OUTPUT_VARIABLE _gfc_libgcov
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_QUIET
+      )
+      if(_gfc_libgcov AND EXISTS "${_gfc_libgcov}")
+        target_link_libraries(fortran_serde_instrumentation INTERFACE "${_gfc_libgcov}")
+      endif()
     endif()
   else()
     target_link_options(fortran_serde_instrumentation INTERFACE --coverage)
@@ -234,7 +273,9 @@ if(FORTRAN_SERDE_ENABLE_ASAN AND NOT MSVC)
     if(EXISTS "${_asan_dar_dir}/libclang_rt.asan_osx_dynamic.dylib")
       target_link_libraries(fortran_serde_instrumentation INTERFACE
         "${_asan_dar_dir}/libclang_rt.asan_osx_dynamic.dylib"
-        "-Wl,-rpath,${_asan_dar_dir}"
+      )
+      target_link_options(fortran_serde_instrumentation INTERFACE
+        "LINKER:-rpath,${_asan_dar_dir}"
       )
     endif()
     if(EXISTS "${_asan_dar_dir}/libclang_rt.ubsan_osx_dynamic.dylib")

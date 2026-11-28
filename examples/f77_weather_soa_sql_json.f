@@ -11,6 +11,8 @@ C multi-row SQLite persistence, hydration, and JSON serialization.
       INTEGER SID(3), SSTS(3), HID(3), HSTS(3), IMTH, IRCH
       CHARACTER*16 SNAM(3), HNAM(3), SWIR
       CHARACTER*256 JOUT
+      COMMON /WX77IN/ SID, SSTS, HID, HSTS
+      COMMON /WX77CH/ SNAM, HNAM
       CALL FS77IN(IERR)
       IF (IERR .NE. FSRDOK) STOP 1
 C     Register WeatherCond enum (snake_case)

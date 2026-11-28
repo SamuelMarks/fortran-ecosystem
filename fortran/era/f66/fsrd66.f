@@ -46,8 +46,9 @@ C @param IERR Receives 0 on success or positive error code.
       INTEGER IOP, IHND, HBUF(1), IBYT, OHND, IERR, KHOL, KMOD, KL
       KHOL = 1
       KL = IBYT
-      IF (IOP .LT. 1 .OR. IOP .GT. 4) GO TO 80
       GO TO (10, 20, 30, 40), IOP
+      IERR = 2
+      RETURN
    10 CALL FSRJPR(KHOL, HBUF, KL, IHND, IERR)
       RETURN
    20 CALL FSRPTR(IHND, KHOL, HBUF, KL, OHND, IERR)
@@ -56,8 +57,6 @@ C @param IERR Receives 0 on success or positive error code.
       RETURN
    40 KMOD = 0
       CALL FSRJSR(IHND, KHOL, KMOD, HBUF, KL, OHND, IERR)
-      RETURN
-   80 IERR = 2
       RETURN
       END
 C
@@ -72,8 +71,9 @@ C @param IERR Receives 0 on success or positive error code.
       SUBROUTINE FS6ENM(IOP, HENM, IVAL, IOTH, HBUF, IBYT, IERR)
       INTEGER IOP, HENM, IVAL, IOTH, HBUF(1), IBYT, IERR, KHOL
       KHOL = 1
-      IF (IOP .LT. 1 .OR. IOP .GT. 4) GO TO 80
       GO TO (10, 20, 30, 40), IOP
+      IERR = 2
+      RETURN
    10 CALL FSRECR(KHOL, HBUF, IBYT, IVAL, IOTH, HENM, IERR)
       RETURN
    20 CALL FSREVR(HENM, KHOL, HBUF, IBYT, IVAL, IOTH, IERR)
@@ -81,8 +81,6 @@ C @param IERR Receives 0 on success or positive error code.
    30 CALL FSRE2S(HENM, IVAL, KHOL, HBUF, IOTH, IBYT, IERR)
       RETURN
    40 CALL FSRS2E(HENM, KHOL, HBUF, IBYT, IVAL, IERR)
-      RETURN
-   80 IERR = 2
       RETURN
       END
 C
@@ -104,8 +102,9 @@ C @param IERR Receives 0 on success or positive error code.
       INTEGER IOP, IDB, HMET, HREC, HBUF(1), IBYT, ISLOT(1)
       INTEGER IKND, ISTR, IREF, IERR, KHOL, KDML
       KHOL = 1
-      IF (IOP .LT. 1 .OR. IOP .GT. 10) GO TO 95
       GO TO (10, 20, 30, 40, 50, 60, 70, 80, 90, 92), IOP
+      IERR = 2
+      RETURN
    10 CALL FSRRCR(KHOL, HBUF, IBYT, IDB, HMET, HREC, IERR)
       RETURN
    20 CALL FSRRBD(HMET, HREC, KHOL, HBUF, IBYT, IKND, ISLOT,
@@ -131,8 +130,6 @@ C @param IERR Receives 0 on success or positive error code.
       RETURN
    92 KDML = 2
       CALL FSRQEX(KDML, IDB, KHOL, HBUF, IBYT, IERR)
-      RETURN
-   95 IERR = 2
       RETURN
       END
 C

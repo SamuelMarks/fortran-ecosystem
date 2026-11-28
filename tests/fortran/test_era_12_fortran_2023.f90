@@ -7,9 +7,17 @@
 PROGRAM test_era_12_fortran_2023
   USE, INTRINSIC :: ISO_C_BINDING
   USE fortran_serde
+  USE fortran_serde_f90, ONLY: fserde90_enum_t, fserde90_err_t, &
+      fserde90_enum_new, fserde90_enum_add, fserde90_cleanup
+  USE fortran_serde_f95, ONLY: fserde95_handle_t, &
+      fserde95_roundtrip_soa_sql_json
+  USE fortran_serde_c, ONLY: fortran_serde_fault_inject_after, &
+      fortran_serde_i128, fortran_serde_u128, fortran_serde_complex64, &
+      fortran_serde_complex128, fortran_serde_decimal, &
+      fortran_serde_json_parse_err, fortran_serde_json_parse_opts
   IMPLICIT NONE (TYPE, EXTERNAL)
 
-  TYPE(fserde_enum_meta) :: http_meta
+  TYPE(fserde_enum_meta) :: http_meta, oom_meta
   TYPE(fserde_struct_meta) :: smeta
   TYPE(fserde_json) :: j_a, j_b, j_patch, j_schema, j_str, j_bad
   TYPE(fserde2018_kv_row_t), TARGET :: row_a, row_b
@@ -28,7 +36,12 @@ PROGRAM test_era_12_fortran_2023
   c_asis = fserde2023_f_c_string('hello   ', asis=.TRUE.)
   IF (LEN(c_def) /= 6 .OR. LEN(c_trim) /= 6 .OR. LEN(c_asis) /= 9) STOP 3
 
-  ! 2. Fortran 2023 HTTP Enumeration <-> str & zero-copy enum_str_view
+  ! 2. Fortran 2023 HTTP Enumeration <-> str, OOM sweep & zero-copy enum_str_view
+  DO d = 1, 20
+    rc = fortran_serde_fault_inject_after(d)
+    rc = fserde2023_http_enum_init(oom_meta)
+    rc = fortran_serde_fault_inject_after(-1_INT32)
+  END DO
   rc = fserde2023_http_enum_init(http_meta)
   IF (.NOT. fserde2023_is_success(rc)) STOP 4
 
@@ -120,12 +133,63 @@ CONTAINS
     TYPE(fserde_enum_meta) :: e_live, e_idle
     TYPE(fserde_struct_meta) :: s_live, s_idle
     TYPE(fserde_sql_session) :: db_live, db_idle, db_borrowed
+    CLASS(fserde_json), ALLOCATABLE :: pj
+    CLASS(fserde_enum_meta), ALLOCATABLE :: pe
+    CLASS(fserde_struct_meta), ALLOCATABLE :: ps
+    CLASS(fserde_sql_session), ALLOCATABLE :: pdb
+    CLASS(*), ALLOCATABLE :: u_poly
+    TYPE(fortran_serde_i128) :: i128_v
+    TYPE(fortran_serde_u128) :: u128_v
+    TYPE(fortran_serde_complex64) :: z64_v
+    TYPE(fortran_serde_complex128) :: z128_v
+    TYPE(fortran_serde_decimal) :: dec_v
+    TYPE(fortran_serde_json_parse_err) :: perr_v
+    TYPE(fortran_serde_json_parse_opts) :: popts_v
+    TYPE(fserde2018_kv_row_t) :: kv_v
 
     IF (j_idle%handle /= 0_INT32 .OR. e_idle%handle /= 0_INT32 .OR. &
         s_idle%handle /= 0_INT32 .OR. C_ASSOCIATED(db_idle%db_ptr)) THEN
       out_rc = fortran_serde_error_validation_failed
       RETURN
     END IF
+    ALLOCATE(pj, SOURCE=j_idle)
+    DEALLOCATE(pj)
+    ALLOCATE(pe, SOURCE=e_idle)
+    DEALLOCATE(pe)
+    ALLOCATE(ps, SOURCE=s_idle)
+    DEALLOCATE(ps)
+    ALLOCATE(pdb, SOURCE=db_idle)
+    DEALLOCATE(pdb)
+
+    i128_v = fortran_serde_i128(0_C_INT64_T, 0_C_INT64_T)
+    u128_v = fortran_serde_u128(0_C_INT64_T, 0_C_INT64_T)
+    z64_v = fortran_serde_complex64(0.0_C_FLOAT, 0.0_C_FLOAT)
+    z128_v = fortran_serde_complex128(0.0_C_DOUBLE, 0.0_C_DOUBLE)
+    dec_v%sign = 0_C_INT8_T
+    dec_v%precision = 1_C_INT8_T
+    dec_v%scale = 0_C_INT8_T
+    dec_v%digits = 0_C_INT8_T
+    dec_v%reserved = 0_C_INT8_T
+    perr_v = fortran_serde_json_parse_err(0, 0, 0)
+    popts_v = fortran_serde_json_parse_opts(0, 0, 0, 0)
+    kv_v = fserde2018_kv_row_t(1, 0, 0.0_C_DOUBLE)
+
+    ALLOCATE(u_poly, SOURCE=i128_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=u128_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=z64_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=z128_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=dec_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=perr_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=popts_v)
+    DEALLOCATE(u_poly)
+    ALLOCATE(u_poly, SOURCE=kv_v)
+    DEALLOCATE(u_poly)
     out_rc = j_live%parse('{"final":true}')
     IF (out_rc /= fortran_serde_ok) RETURN
     out_rc = e_live%create('FinalEnum', fortran_serde_case_none, .FALSE.)
@@ -135,6 +199,46 @@ CONTAINS
     out_rc = db_live%open(':memory:')
     IF (out_rc /= fortran_serde_ok) RETURN
     out_rc = db_borrowed%borrow_orm_db(db_live%db_ptr)
+    CALL reset_struct_and_sql_out(s_idle, db_idle)
+    CALL exercise_f95_oom_sweep()
   END SUBROUTINE exercise_raii_scope_destructors
+
+  !> @brief Exercises deterministic OOM fault-injection across every allocation
+  !> step in `fserde95_roundtrip_soa_sql_json`.
+  SUBROUTINE exercise_f95_oom_sweep()
+    TYPE(fserde90_enum_t) :: enm90
+    TYPE(fserde90_err_t) :: err90
+    TYPE(fserde95_handle_t) :: st95
+    INTEGER, DIMENSION(2), TARGET :: ids95, sts95
+    CHARACTER(LEN=16), DIMENSION(2), TARGET :: names95
+    CHARACTER(LEN=256) :: jout95
+    INTEGER :: step_k, jlen95, ign_rc
+
+    sts95 = [1, 1]
+    names95(1) = 'A'
+    names95(2) = 'B'
+    DO step_k = 1, 250
+      CALL fserde90_cleanup(err90)
+      CALL fserde90_enum_new('F95Oom', enm90, err90)
+      CALL fserde90_enum_add(enm90, 'OK', 1, err90)
+      ids95 = [10, 20]
+      ign_rc = fortran_serde_fault_inject_after(step_k)
+      CALL fserde95_roundtrip_soa_sql_json(ids95, sts95, names95, enm90, &
+          jout95, jlen95, st95)
+      ign_rc = fortran_serde_fault_inject_after(-1_INT32)
+    END DO
+    CALL fserde90_cleanup(err90)
+  END SUBROUTINE exercise_f95_oom_sweep
+
+  !> @brief Exercises `INTENT(OUT)` finalization entry wrappers for
+  !> `fserde_struct_meta` and `fserde_sql_session`.
+  !> @param s_out Output `fserde_struct_meta` finalized on entry.
+  !> @param db_out Output `fserde_sql_session` finalized on entry.
+  SUBROUTINE reset_struct_and_sql_out(s_out, db_out)
+    TYPE(fserde_struct_meta), INTENT(OUT) :: s_out
+    TYPE(fserde_sql_session), INTENT(OUT) :: db_out
+    s_out%handle = 0_INT32
+    db_out%db_ptr = C_NULL_PTR
+  END SUBROUTINE reset_struct_and_sql_out
 
 END PROGRAM test_era_12_fortran_2023

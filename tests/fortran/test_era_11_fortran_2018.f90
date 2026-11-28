@@ -7,6 +7,7 @@
 PROGRAM test_era_11_fortran_2018
   USE, INTRINSIC :: ISO_C_BINDING
   USE fortran_serde_f2018
+  USE fortran_serde_c, ONLY: fortran_serde_fault_inject_after
   IMPLICIT NONE (TYPE, EXTERNAL)
 
   TYPE(fserde_json) :: jdoc, jslice, jrows
@@ -98,6 +99,14 @@ PROGRAM test_era_11_fortran_2018
   IF (rc /= fortran_serde_ok) STOP 25
   rc = fserde2018_kv_row_meta_init('kv_plain', smeta_plain)
   IF (rc /= fortran_serde_ok) STOP 26
+  DO i = 1, 14
+    rc = fortran_serde_fault_inject_after(i)
+    rc = fserde2018_kv_row_meta_init('kv_oom', smeta_bad, emeta)
+    rc = fortran_serde_fault_inject_after(-1_INT32)
+    rc = fortran_serde_fault_inject_after(i)
+    rc = fserde2018_kv_row_meta_init('kv_oom_plain', smeta_bad)
+    rc = fortran_serde_fault_inject_after(-1_INT32)
+  END DO
 
   rc = sess%exec_ddl(smeta_enum)
   IF (rc /= fortran_serde_ok) STOP 27

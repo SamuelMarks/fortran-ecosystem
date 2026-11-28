@@ -62,8 +62,18 @@ MODULE fortran_serde_f2023
   !> @brief Native Fortran 2023 strongly-typed `ENUMERATION TYPE` for HTTP/REST
   !> verb serde (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OTHER`).
   ENUMERATION TYPE, PUBLIC :: fserde2023_http_method_t
-    ENUMERATOR :: FSERDE_HTTP_GET, FSERDE_HTTP_POST, FSERDE_HTTP_PUT, &
-        FSERDE_HTTP_PATCH, FSERDE_HTTP_DELETE, FSERDE_HTTP_OTHER
+    !> @brief HTTP `GET` verb (`0`).
+    ENUMERATOR :: FSERDE_HTTP_GET
+    !> @brief HTTP `POST` verb (`1`).
+    ENUMERATOR :: FSERDE_HTTP_POST
+    !> @brief HTTP `PUT` verb (`2`).
+    ENUMERATOR :: FSERDE_HTTP_PUT
+    !> @brief HTTP `PATCH` verb (`3`).
+    ENUMERATOR :: FSERDE_HTTP_PATCH
+    !> @brief HTTP `DELETE` verb (`4`).
+    ENUMERATOR :: FSERDE_HTTP_DELETE
+    !> @brief Fallback `@serde(other)` HTTP verb (`5`).
+    ENUMERATOR :: FSERDE_HTTP_OTHER
   END ENUMERATION TYPE fserde2023_http_method_t
 #else
   !> @type fserde2023_http_method_t
@@ -74,16 +84,22 @@ MODULE fortran_serde_f2023
     INTEGER(C_INT32_T) :: ordinal = 0_C_INT32_T
   END TYPE fserde2023_http_method_t
 
+  !> @brief HTTP `GET` verb (`0`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_GET = &
       fserde2023_http_method_t(0_C_INT32_T)
+  !> @brief HTTP `POST` verb (`1`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_POST = &
       fserde2023_http_method_t(1_C_INT32_T)
+  !> @brief HTTP `PUT` verb (`2`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_PUT = &
       fserde2023_http_method_t(2_C_INT32_T)
+  !> @brief HTTP `PATCH` verb (`3`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_PATCH = &
       fserde2023_http_method_t(3_C_INT32_T)
+  !> @brief HTTP `DELETE` verb (`4`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_DELETE = &
       fserde2023_http_method_t(4_C_INT32_T)
+  !> @brief Fallback `@serde(other)` HTTP verb (`5`).
   TYPE(fserde2023_http_method_t), PARAMETER, PUBLIC :: FSERDE_HTTP_OTHER = &
       fserde2023_http_method_t(5_C_INT32_T)
 #endif
@@ -146,7 +162,7 @@ CONTAINS
   END FUNCTION fserde2023_http_ordinal
 
   !> @brief Returns a zero-copy character array pointer view (`1..out_len`) over
-  !> an enum variant's C wire string (`C_F_STRPOINTER` / `C_F_POINTER`).
+  !> the C wire string of an enum variant (`C_F_STRPOINTER` / `C_F_POINTER`).
   !> @param emeta Active `fserde_enum_meta` owner.
   !> @param int_val Enumerator integer code.
   !> @param out_chars Receives zero-copy pointer view (`1..out_len`).
@@ -169,7 +185,7 @@ CONTAINS
   END FUNCTION fserde2023_enum_str_view
 
   !> @brief Returns a zero-copy character array pointer view (`1..out_len`) over
-  !> a `JSONString` node's internal UTF-8 buffer!
+  !> the internal UTF-8 buffer of a `JSONString` node!
   !> @param jstr_node `fserde_json` string handle.
   !> @param out_chars Receives zero-copy pointer view (`1..out_len`).
   !> @param out_len Receives exact byte length (embedded-`NUL` safe!).

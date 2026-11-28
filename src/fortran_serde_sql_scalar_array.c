@@ -487,11 +487,12 @@ fortran_serde_sql_matrix_f64(void *db_ptr, fortran_serde_i32_t is_insert,
       }
       for (r = 0; r < n_rows_or_max && rc == FORTRAN_SERDE_OK; r++) {
         int has_row = 0;
-        for (c = 0; c < n_cols && rc == FORTRAN_SERDE_OK; c++) {
+        for (c = 0; c < n_cols; c++) {
           double v = io_mat[(size_t)c * (size_t)ld_rows + (size_t)r];
           orc = db->vtable->bind_double(q, (int)(c + 1), v);
           if (orc != C_ORM_OK) {
             rc = fortran_serde_error_from_c_orm((fortran_serde_i32_t)orc);
+            break;
           }
         }
         if (rc == FORTRAN_SERDE_OK) {
@@ -546,11 +547,14 @@ fortran_serde_sql_matrix_f64(void *db_ptr, fortran_serde_i32_t is_insert,
         rc = FORTRAN_SERDE_ERROR_ROW_COUNT_EXCEEDED;
         break;
       }
-      for (c = 0; c < n_cols && rc == FORTRAN_SERDE_OK; c++) {
+      for (c = 0; c < n_cols; c++) {
         rc = fs_sql_read_col_into_slot(
             db, q, (int)c, FORTRAN_SERDE_FKIND_F64,
             &io_mat[(size_t)c * (size_t)ld_rows + (size_t)row_cnt],
             sizeof(double), 0, 0, NULL);
+        if (rc != FORTRAN_SERDE_OK) {
+          break;
+        }
       }
       if (rc == FORTRAN_SERDE_OK) {
         row_cnt++;

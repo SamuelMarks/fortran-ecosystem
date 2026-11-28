@@ -834,11 +834,10 @@ TEST test_struct_meta_and_registry_exhaustive(void) {
   ASSERT_EQ(FORTRAN_SERDE_OK,
             fortran_serde_struct_field_set_constraints(
                 hm, 1, 1, 0.0, 1, 1, 10.0, 1, 1, 1u, 1, 5u, 1, "p", 0u));
+  ASSERT_EQ(FORTRAN_SERDE_OK, fortran_serde_fault_inject_after(1));
   ASSERT_EQ(FORTRAN_SERDE_ERROR_MEMORY,
-            fortran_serde_error_keep(
-                fortran_serde_fault_inject_after(1),
-                fortran_serde_struct_field_set_constraints(
-                    hm, 1, 0, 0.0, 0, 0, 0.0, 0, 0, 0u, 0, 0u, 0, "^a", 2u)));
+            fortran_serde_struct_field_set_constraints(
+                hm, 1, 0, 0.0, 0, 0, 0.0, 0, 0, 0u, 0, 0u, 0, "^a", 2u));
   ASSERT_EQ(FORTRAN_SERDE_OK, fs_p2_reset_alloc());
 
   ASSERT_EQ(FORTRAN_SERDE_ERROR_INVALID_HANDLE,

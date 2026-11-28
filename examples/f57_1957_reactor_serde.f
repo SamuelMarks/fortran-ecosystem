@@ -43,15 +43,16 @@ C     Register EQUIVALENCE telemetry record "rx" (id, st) <-> JSON
       IHRC = IS1REC(12, IMET, 0, JIDP, NL2, IVAL)
       IC4 = 4
       ISTR = 1
-      IRES = IS1REC(13, IHRC, 1, JIDP, IC4, ISTR)
-      IRES = IS1REC(13, IHRC, 2, JSTA, IC4, ISTR)
       IDPK = 7
       ISTA = 20
+      IRES = IS1REC(13, IHRC, 1, JIDP, IC4, ISTR)
+      IRES = IS1REC(13, IHRC, 2, JSTA, IC4, ISTR)
       ICAP = 32
       IRES = IS1REC(14, IMET, IHRC, JOUT, LENR, ICAP)
       IF (IRES) 900, 24, 900
    24 IDPK = 0
       IRES = IS1REC(15, IMET, IHRC, JOUT, LENR, IVAL)
+      IRES = IS1REC(13, IHRC, 1, JIDP, IC4, ISTR)
       IF (IDPK - 7) 900, 30, 900
 C     Persist 2 SOA reactor rows to SQLite :memory: and hydrate back
    30 IURL(1) = 58
@@ -100,7 +101,8 @@ C     Persist 2 SOA reactor rows to SQLite :memory: and hydrate back
       IH2 = ISRC
       IRES = IS1SQL(37, IDBS, IMET, IQSL, LPK, IH2)
       IF (IRES) 900, 38, 900
-   38 IF (IDSO(2) - 102) 900, 40, 900
+   38 IRES = IS1REC(13, ISRC, 1, IDSO, IC4, ISTR)
+      IF (IDSO(2) - 102) 900, 40, 900
    40 IRES = IS1SQL(31, IDBS, 0, IURL, NL8, IVAL)
       IRES = IS1JSN(4, ISRC, JOUT, LENR, IVAL)
       IRES = IS1JSN(4, IHRC, JOUT, LENR, IVAL)

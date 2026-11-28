@@ -4,8 +4,12 @@
 !> `fserde_sql_session`, `TYPE, BIND(C)` single & array <-> JSON & SQL,
 !> `ENUM, BIND(C)` <-> str, `FINAL` RAII destructors, zero-copy `C_PTR` handoff,
 !> OpenAPI schemas, DDL/DML rendering, `borrow_orm_db`, and negative branches.
+
+!> @module test_f2003_helpers
+!> @brief Helper `BIND(C)` types and polymorphic RAII test harness for F2003.
 MODULE test_f2003_helpers
   USE, INTRINSIC :: ISO_C_BINDING
+  USE fortran_serde_c
   USE fortran_serde_f2003
   IMPLICIT NONE
 
@@ -64,6 +68,177 @@ CONTAINS
     IF (out_rc /= fortran_serde_ok) RETURN
     out_rc = db_live%close()
   END SUBROUTINE exercise_raii_finalizers
+
+  !> @brief Exercises all 62 `cdd-c` auto-generated `*_str` convenience wrappers
+  !> in `generated/fortran_serde_c.f90`.
+  !> @param out_rc Receives `0` on success.
+  SUBROUTINE exercise_cdd_str_wrappers(out_rc)
+    INTEGER(C_INT32_T), INTENT(OUT) :: out_rc
+    CHARACTER(KIND=C_CHAR), DIMENSION(128) :: cbuf, sbuf
+    INTEGER(C_INT32_T), DIMENSION(8), TARGET :: a1_buf, iv_arr
+    REAL(C_DOUBLE), DIMENSION(4), TARGET :: dv_arr
+    INTEGER(C_INT32_T), TARGET :: sc_i32
+    INTEGER(C_INT64_T) :: i64_v
+    REAL(C_DOUBLE) :: f64_v
+    TYPE(C_PTR) :: cstr_p, db_p
+    TYPE(fortran_serde_json_parse_err) :: perr
+    TYPE(fortran_serde_json_parse_opts) :: popts
+    TYPE(order_dto_t), TARGET :: sdto
+    INTEGER(C_INT32_T) :: rc, olen, rule, hj, hj2, hpush, henm, hmet, habs, hprj
+    INTEGER(C_INT32_T) :: vidx, fidx, is_nul, vtyp
+
+    cstr_p = C_NULL_PTR
+    db_p = C_NULL_PTR
+    rc = fortran_serde_error_format_str(1_C_INT32_T, 'ctx', cbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_strdup_str('hello', cstr_p)
+    rc = fortran_serde_json_free_cstr(cstr_p)
+    rc = fortran_serde_strndup_str('hello', 3_C_INT64_T, cstr_p)
+    rc = fortran_serde_json_free_cstr(cstr_p)
+    rc = fortran_serde_fstr_to_cstr_str('abc  ', 5_C_INT32_T, cstr_p)
+    rc = fortran_serde_json_free_cstr(cstr_p)
+    rc = fortran_serde_fstr_to_cstr_asis_str('abc ', 4_C_INT32_T, cstr_p)
+    rc = fortran_serde_json_free_cstr(cstr_p)
+    rc = fortran_serde_bytes_to_fstr_str('xy', 2_C_INT32_T, cbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_cstr_to_fstr_str('xy', cbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_cstr_to_a1_str('xy', C_LOC(a1_buf(1)), 8_C_INT32_T, olen)
+    rc = fortran_serde_cstr_to_a4_str('xyzw', C_LOC(a1_buf(1)), 16_C_INT32_T, olen)
+    rc = fortran_serde_parse_case_rule_str('camelCase', 9_C_INT32_T, rule)
+    rc = fortran_serde_transform_case_str('my_id', 5_C_INT32_T, rule, cbuf, &
+        128_C_INT32_T, olen)
+    rc = fortran_serde_replace_str_str('a_b', 3_C_INT32_T, '_', 1_C_INT32_T, &
+        '-', 1_C_INT32_T, cbuf, 128_C_INT32_T, olen)
+
+    rc = fortran_serde_json_parse_str_str('{"k":1}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_free(hj)
+    rc = fortran_serde_json_parse_buf_str('{"k":2}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_free(hj)
+    rc = fortran_serde_json_parse_ex_str('{"k":3}', 7_C_INT32_T, hj, perr)
+    rc = fortran_serde_json_free(hj)
+    rc = fortran_serde_json_parse_with_comments_str('{"k":4}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_free(hj)
+    popts = fortran_serde_json_parse_opts(1, 1, 0, 32)
+    rc = fortran_serde_json_parse_with_opts_str('{"k":5}', 7_C_INT32_T, popts, hj)
+    rc = fortran_serde_json_parse_file_str('/nonexistent_fserde.json', &
+        24_C_INT32_T, hj2)
+    rc = fortran_serde_json_serialize_file_str(hj, '/nonexistent_dir/out.json', &
+        25_C_INT32_T, 0_C_INT32_T)
+    rc = fortran_serde_json_free(hj)
+
+    rc = fortran_serde_json_push_create(hpush)
+    rc = fortran_serde_json_push_feed_str(hpush, '{"p":1}', 7_C_INT32_T)
+    rc = fortran_serde_json_push_destroy(hpush)
+    rc = fortran_serde_ndjson_parse_line_str('{"n":1}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_free(hj)
+    rc = fortran_serde_ndjson_parse_str_str('{"n":1}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_free(hj)
+
+    rc = fortran_serde_json_parse_str_str('{"a":1}', 7_C_INT32_T, hj)
+    rc = fortran_serde_json_new_str_str('val', 3_C_INT32_T, 0_C_INT32_T, hj2)
+    rc = fortran_serde_json_obj_set_val_str(hj, 's', 1_C_INT32_T, 0_C_INT32_T, hj2)
+    rc = fortran_serde_json_free(hj2)
+    rc = fortran_serde_json_obj_has_str(hj, 's', 1_C_INT32_T, 0_C_INT32_T, olen)
+    rc = fortran_serde_json_obj_get_val_str(hj, 's', 1_C_INT32_T, 0_C_INT32_T, hj2)
+    rc = fortran_serde_json_free(hj2)
+    rc = fortran_serde_json_obj_set_i64_str(hj, 'i', 1_C_INT32_T, 0_C_INT32_T, &
+        9_C_INT64_T)
+    rc = fortran_serde_json_obj_set_f64_str(hj, 'd', 1_C_INT32_T, 0_C_INT32_T, &
+        2.5_C_DOUBLE)
+    rc = fortran_serde_json_obj_set_str_str(hj, 't', 1_C_INT32_T, 0_C_INT32_T, &
+        'ok', 2_C_INT32_T)
+    rc = fortran_serde_json_pointer_codec_str('a/b', 3_C_INT32_T, 0_C_INT32_T, &
+        cbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_json_pointer_get_str(hj, '/i', 2_C_INT32_T, hj2)
+    rc = fortran_serde_json_free(hj2)
+    rc = fortran_serde_json_pointer_mutate_str(hj, '/t', 2_C_INT32_T, &
+        1_C_INT32_T, 0_C_INT32_T)
+    rc = fortran_serde_jsonpath_eval_str(hj, '$.i', 3_C_INT32_T, 0_C_INT32_T, hj2)
+    rc = fortran_serde_json_free(hj2)
+    rc = fortran_serde_json_obj_remove_str(hj, 'i', 1_C_INT32_T, 0_C_INT32_T, &
+        0_C_INT32_T)
+    rc = fortran_serde_json_free(hj)
+
+    rc = fortran_serde_enum_create_str('WEnm', 4_C_INT32_T, 0_C_INT32_T, &
+        1_C_INT32_T, henm)
+    rc = fortran_serde_enum_add_variant_str(henm, 'ONE', 3_C_INT32_T, &
+        1_C_INT32_T, 'one', 3_C_INT32_T, 0_C_INT32_T, vidx)
+    rc = fortran_serde_enum_add_alias_str(henm, vidx, 'uno', 3_C_INT32_T)
+    rc = fortran_serde_enum_find_by_name_str('WEnm', 4_C_INT32_T, hj2)
+    rc = fortran_serde_enum_from_str_str(henm, 'uno', 3_C_INT32_T, olen)
+    rc = fortran_serde_enum_vec_from_str_arr_str(henm, 'one ', 4_C_INT32_T, &
+        1_C_INT32_T, C_LOC(iv_arr(1)))
+    rc = fortran_serde_enum_free(henm)
+
+    rc = fortran_serde_struct_create_str('w_tbl', 5_C_INT32_T, 24_C_INT32_T, &
+        0_C_INT32_T, 0_C_INT32_T, hmet)
+    rc = fortran_serde_struct_set_container_opts_str(hmet, -1_C_INT32_T, &
+        -1_C_INT32_T, '', 0_C_INT32_T, '', 0_C_INT32_T, '', 0_C_INT32_T)
+    rc = fortran_serde_struct_add_field_str(hmet, 'order_id', 8_C_INT32_T, &
+        fortran_serde_fkind_i32, 0_C_INT32_T, 4_C_INT32_T, 1_C_INT32_T, fidx)
+    rc = fortran_serde_struct_field_set_serde_str(hmet, fidx, 'order_id', &
+        8_C_INT32_T, 'order_id', 8_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, &
+        0_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, -1_C_INT32_T, '1', 1_C_INT32_T)
+    rc = fortran_serde_struct_field_add_alias_str(hmet, fidx, 'oid', 3_C_INT32_T)
+    rc = fortran_serde_struct_field_set_constraints_str(hmet, fidx, &
+        0_C_INT32_T, 0.0_C_DOUBLE, 0_C_INT32_T, 0_C_INT32_T, 0.0_C_DOUBLE, &
+        0_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, &
+        0_C_INT32_T, '', 0_C_INT32_T)
+    rc = fortran_serde_struct_field_set_sql_str(hmet, fidx, 1_C_INT32_T, &
+        0_C_INT32_T, '', 0_C_INT32_T, '', 0_C_INT32_T)
+    rc = fortran_serde_struct_find_by_name_str('w_tbl', 5_C_INT32_T, hj2)
+    sdto = order_dto_t(0, 0, 0.0_C_DOUBLE, 0, 0)
+    rc = fortran_serde_struct_from_json_str_str(hmet, '{"oid":7}', 9_C_INT32_T, &
+        C_LOC(sdto), 0_C_INT32_T)
+    rc = fortran_serde_struct_from_form_urlencoded_str(hmet, 'order_id=8', &
+        10_C_INT32_T, C_LOC(sdto), 0_C_INT32_T)
+
+    rc = fortran_serde_abstract_create(0_C_INT32_T, habs)
+    vtyp = 3_C_INT32_T
+    i64_v = 5_C_INT64_T
+    f64_v = 0.0_C_DOUBLE
+    rc = fortran_serde_abstract_kv_str(habs, 1_C_INT32_T, 'k', 1_C_INT32_T, &
+        vtyp, i64_v, f64_v, sbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_handle_release(habs)
+
+    rc = fortran_serde_sql_db_open_str(':memory:', 8_C_INT32_T, db_p)
+    rc = fortran_serde_sql_exec_str(db_p, &
+        'CREATE TABLE w_tbl (order_id INTEGER PRIMARY KEY)', 49_C_INT32_T)
+    rc = fortran_serde_sql_parse_projection_str('SELECT order_id FROM w_tbl', &
+        26_C_INT32_T, 0_C_INT32_T, hprj, olen)
+    IF (hprj > 0_C_INT32_T) rc = fortran_serde_handle_release(hprj)
+    iv_arr(1) = 12_C_INT32_T
+    rc = fortran_serde_sql_insert_vec_str(db_p, 'w_tbl', 5_C_INT32_T, &
+        'order_id', 8_C_INT32_T, fortran_serde_fkind_i32, C_LOC(iv_arr(1)), &
+        4_C_INT32_T, 1_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, C_NULL_PTR)
+    sc_i32 = 0_C_INT32_T
+    rc = fortran_serde_sql_query_scalar_str(db_p, &
+        'SELECT order_id FROM w_tbl', 26_C_INT32_T, 0_C_INT32_T, 1_C_INT32_T, &
+        fortran_serde_fkind_i32, C_LOC(sc_i32), 4_C_INT32_T, 0_C_INT32_T, &
+        is_nul)
+    rc = fortran_serde_sql_query_vec_str(db_p, 'SELECT order_id FROM w_tbl', &
+        26_C_INT32_T, 0_C_INT32_T, fortran_serde_fkind_i32, C_LOC(iv_arr(1)), &
+        4_C_INT32_T, 4_C_INT32_T, 0_C_INT32_T, C_NULL_PTR, olen)
+    rc = fortran_serde_sql_render_in_list_str(0_C_INT32_T, 0_C_INT32_T, &
+        'order_id', 8_C_INT32_T, fortran_serde_fkind_i32, C_LOC(iv_arr(1)), &
+        4_C_INT32_T, 1_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, 0_C_INT32_T, &
+        cbuf, 128_C_INT32_T, olen)
+    rc = fortran_serde_sql_exec_str(db_p, 'CREATE TABLE wm (c1 REAL)', &
+        25_C_INT32_T)
+    dv_arr(1) = 3.5_C_DOUBLE
+    rc = fortran_serde_sql_matrix_f64_str(db_p, 1_C_INT32_T, &
+        'INSERT INTO wm VALUES (?)', 25_C_INT32_T, C_LOC(dv_arr(1)), &
+        1_C_INT32_T, 1_C_INT32_T, 1_C_INT32_T, olen)
+    rc = fortran_serde_sql_ddl_to_struct_str( &
+        'CREATE TABLE d_tbl (id INTEGER PRIMARY KEY)', 43_C_INT32_T, hj2)
+    IF (hj2 > 0_C_INT32_T) rc = fortran_serde_struct_free(hj2)
+    rc = fortran_serde_sql_query_struct_str(db_p, &
+        'SELECT order_id FROM w_tbl', 26_C_INT32_T, 0_C_INT32_T, hmet, &
+        C_LOC(sdto), 0_C_INT32_T)
+    rc = fortran_serde_sql_query_struct_array_str(db_p, &
+        'SELECT order_id FROM w_tbl', 26_C_INT32_T, 0_C_INT32_T, hmet, &
+        C_LOC(sdto), 24_C_INT32_T, 0_C_INT32_T, 1_C_INT32_T, 1_C_INT32_T, olen)
+    rc = fortran_serde_struct_free(hmet)
+    out_rc = fortran_serde_sql_db_close(db_p)
+  END SUBROUTINE exercise_cdd_str_wrappers
 
 END MODULE test_f2003_helpers
 
@@ -256,6 +431,9 @@ PROGRAM test_era_09_fortran_2003
   ! 5. SQLite session: open, DDL, single CRUD, bulk structs, query_structs, i64
   IF (bad_sess%open('invalid://scheme') == fortran_serde_ok) STOP 62
   IF (bad_sess%exec_ddl(sbad) == fortran_serde_ok) STOP 63
+  IF (bad_sess%exec_ddl(smeta) == fortran_serde_ok) STOP 63
+  CALL exercise_cdd_str_wrappers(rc)
+  IF (rc /= fortran_serde_ok) STOP 63
 
   rc = sess%open(':memory:', fortran_serde_dialect_sqlite)
   IF (rc /= fortran_serde_ok) STOP 64

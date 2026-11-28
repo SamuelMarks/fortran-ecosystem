@@ -875,21 +875,21 @@ FORTRAN_SERDE_NO_DISCARD fortran_serde_error_t fs_sql_hydrate_row_to_struct(
             if (n > cap) {
               rc = FORTRAN_SERDE_ERROR_BUFFER_TOO_SMALL;
             } else {
-              for (k = 0u; k < n && rc == FORTRAN_SERDE_OK; k++) {
+              for (k = 0u; k < n; k++) {
                 if (f->kind == FORTRAN_SERDE_FKIND_VEC_I32) {
                   int64_t iv = 0;
                   if (cdd_json_array_get_int64(ja, k, &iv) != CDD_C_SUCCESS) {
                     rc = FORTRAN_SERDE_ERROR_TYPE_MISMATCH;
-                  } else {
-                    ((fortran_serde_i32_t *)dptr)[k] = (fortran_serde_i32_t)iv;
+                    break;
                   }
+                  ((fortran_serde_i32_t *)dptr)[k] = (fortran_serde_i32_t)iv;
                 } else {
                   double dv = 0.0;
                   if (cdd_json_array_get_number(ja, k, &dv) != CDD_C_SUCCESS) {
                     rc = FORTRAN_SERDE_ERROR_TYPE_MISMATCH;
-                  } else {
-                    ((double *)dptr)[k] = dv;
+                    break;
                   }
+                  ((double *)dptr)[k] = dv;
                 }
               }
               if (rc == FORTRAN_SERDE_OK && cnt_ptr) {

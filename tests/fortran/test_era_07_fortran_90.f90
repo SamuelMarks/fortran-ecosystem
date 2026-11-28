@@ -13,15 +13,19 @@ PROGRAM test_era_07_fortran_90
   TYPE(fserde90_record_t) :: rec_s, rec_m, rec_c
   TYPE(fserde90_sql_t) :: sess, sess2
   INTEGER :: ival, olen, ocnt, nrows, idx_val
-  INTEGER, DIMENSION(1) :: rid, rst
+  INTEGER, DIMENSION(1), TARGET :: rid, rst
   INTEGER, DIMENSION(2) :: ev_in, ev_out
-  INTEGER, DIMENSION(:), ALLOCATABLE :: aid, ast
+  INTEGER, DIMENSION(3) :: ev_strided, ev_strided_out
+  INTEGER, DIMENSION(:), ALLOCATABLE, TARGET :: aid, ast
   DOUBLE PRECISION, DIMENSION(3) :: vec_in, vec_out
   DOUBLE PRECISION, DIMENSION(0) :: vec_zero
   DOUBLE PRECISION, DIMENSION(2, 2) :: mat_in, mat_out
-  CHARACTER(LEN=16) :: rnam, wir_s, lit_s
+  DOUBLE PRECISION, DIMENSION(4, 2) :: mat_strided, mat_strided_out
+  CHARACTER(LEN=16), TARGET :: rnam
+  CHARACTER(LEN=16) :: wir_s, lit_s
   CHARACTER(LEN=16), DIMENSION(2) :: ew_arr
-  CHARACTER(LEN=16), DIMENSION(:), ALLOCATABLE :: anam
+  CHARACTER(LEN=16), DIMENSION(3) :: ew_strided
+  CHARACTER(LEN=16), DIMENSION(:), ALLOCATABLE, TARGET :: anam
   CHARACTER(LEN=64) :: emsg
   CHARACTER(LEN=256) :: jbuf
   LOGICAL :: is_nul
@@ -57,6 +61,11 @@ PROGRAM test_era_07_fortran_90
   CALL fserde90_from_json(jarr, vec_out, ocnt, err)
   IF (err%code /= fserde90_ok .OR. ABS(vec_out(3) - 3.75D0) > 1.0D-6) STOP 10
   CALL fserde90_free_json(jarr, err)
+  CALL fserde90_to_json(vec_in(1:3:2), jarr, err)
+  IF (err%code /= fserde90_ok) STOP 10
+  CALL fserde90_from_json(jarr, vec_out(1:3:2), ocnt, err)
+  IF (err%code /= fserde90_ok .OR. ocnt /= 2) STOP 10
+  CALL fserde90_free_json(jarr, err)
 
   ! Pillar 3: Enum (with/without case_rule, wire, is_other) scalar & vector
   CALL fserde90_enum_new('Kind2', enm2, err, case_rule=fserde90_case_camel)
@@ -76,6 +85,11 @@ PROGRAM test_era_07_fortran_90
   IF (err%code /= fserde90_ok .OR. TRIM(ew_arr(2)) /= 'done') STOP 15
   CALL fserde90_enum_from_str(enm, ew_arr, ev_out, err)
   IF (err%code /= fserde90_ok .OR. ev_out(1) /= 1 .OR. ev_out(2) /= 2) STOP 16
+  ev_strided = (/ 1, 2, 2 /)
+  CALL fserde90_enum_to_str(enm, ev_strided(1:3:2), ew_strided(1:3:2), err)
+  IF (err%code /= fserde90_ok) STOP 16
+  CALL fserde90_enum_from_str(enm, ew_strided(1:3:2), ev_strided_out(1:3:2), err)
+  IF (err%code /= fserde90_ok .OR. ev_strided_out(3) /= 2) STOP 16
 
   ! Pillar 2 & 4: Single record + ALLOCATABLE SOA <-> JSON & SQL + 2D matrix
   CALL fserde90_rec_new('f90_custom', rec_c, err, case_rule=fserde90_case_camel)
@@ -159,6 +173,13 @@ PROGRAM test_era_07_fortran_90
   CALL fserde90_to_sql(sess, 'INSERT INTO m90 VALUES (?, ?)', mat_in, err)
   IF (err%code /= fserde90_ok) STOP 30
   CALL fserde90_from_sql(sess, 'SELECT x, y FROM m90', mat_out, ocnt, err)
+  IF (err%code /= fserde90_ok .OR. ocnt /= 2) STOP 31
+  mat_strided = 1.0D0
+  CALL fserde90_to_sql(sess, 'INSERT INTO m90 VALUES (?, ?)', &
+      mat_strided(1:3:2, :), err)
+  IF (err%code /= fserde90_ok) STOP 31
+  CALL fserde90_from_sql(sess, 'SELECT x, y FROM m90 LIMIT 2', &
+      mat_strided_out(1:3:2, :), ocnt, err)
   IF (err%code /= fserde90_ok .OR. ocnt /= 2) STOP 31
 
   ! Negative branch + error formatting

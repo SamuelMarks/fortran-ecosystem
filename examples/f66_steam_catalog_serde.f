@@ -7,6 +7,7 @@ C and parameterized SQLite persistence & scalar enthalpy hydration.
       INTEGER ISTI, ISPH, HNAM(2), HV1(2), HV2(2), HWIR(4), HRNM(2)
       INTEGER HFID(2), HFPH(2), HFEN(2), HOUT(16), HMEM(2), HQSC(9)
       DOUBLE PRECISION DENT, DQEN
+      COMMON /EX66CM/ DENT, ISTI, ISPH
       DATA HNAM /4HPHAS, 4H    /
       DATA HV1  /4HLIQD, 4H    /
       DATA HV2  /4HVAPR, 4H    /

@@ -8,12 +8,12 @@ function(fortran_serde_add_c_test test_name src_file)
     PRIVATE
       "${PROJECT_SOURCE_DIR}/include"
       "${PROJECT_SOURCE_DIR}/src"
-      "${FORTRAN_SERDE_CDD_SRC_ROOT}/include"
-      "${FORTRAN_SERDE_CDD_SRC_ROOT}/src"
-      $<TARGET_PROPERTY:c_cdd,INTERFACE_INCLUDE_DIRECTORIES>
-      $<TARGET_PROPERTY:c-orm,INTERFACE_INCLUDE_DIRECTORIES>
   )
   target_include_directories(${test_name} SYSTEM PRIVATE
+    "${FORTRAN_SERDE_CDD_SRC_ROOT}/include"
+    "${FORTRAN_SERDE_CDD_SRC_ROOT}/src"
+    $<TARGET_PROPERTY:c_cdd,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:c-orm,INTERFACE_INCLUDE_DIRECTORIES>
     "${FORTRAN_SERDE_GREATEST_INCLUDE_DIR}"
   )
   if(FORTRAN_SERDE_HAS_CFI_HEADER AND FORTRAN_SERDE_CFI_INCLUDE_DIR)
@@ -30,7 +30,7 @@ function(fortran_serde_add_c_test test_name src_file)
   target_link_libraries(${test_name}
     PRIVATE fortran_serde_c fortran_serde_instrumentation
   )
-  if(FORTRAN_SERDE_HAS_CFI_HEADER AND CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES)
+  if(FORTRAN_SERDE_HAS_CFI_HEADER AND NOT FORTRAN_SERDE_CFI_INCLUDE_DIR AND CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES)
     if(CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES)
       target_link_directories(${test_name} PRIVATE ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES})
     endif()
@@ -103,7 +103,7 @@ fortran_serde_add_fortran_test(
   "${FORTRAN_SERDE_FIXED_FLAGS}"
 )
 
-set(_f77_test_flags ${FORTRAN_SERDE_FIXED_FLAGS} -cpp)
+set(_f77_test_flags ${FORTRAN_SERDE_FIXED_FLAGS})
 if(FORTRAN_SERDE_HAS_DEC_STRUCTURE)
   list(APPEND _f77_test_flags ${FORTRAN_SERDE_DEC_FLAGS} -DFORTRAN_SERDE_HAS_DEC_STRUCTURE=1)
 endif()
@@ -113,6 +113,7 @@ fortran_serde_add_fortran_test(
   fortran_serde_f77
   "${_f77_test_flags}"
 )
+set_target_properties(test_era_06_fortran_77 PROPERTIES Fortran_PREPROCESS ON)
 
 fortran_serde_add_fortran_test(
   test_era_07_fortran_90
@@ -150,6 +151,7 @@ fortran_serde_add_fortran_test(
   fortran-serde
   "${FORTRAN_SERDE_F2023_FLAGS}"
 )
+target_link_libraries(test_era_12_fortran_2023 PRIVATE fortran_serde_f95)
 foreach(_f23_cap
     FORTRAN_SERDE_HAS_F2023_F_C_STRING
     FORTRAN_SERDE_HAS_F2023_C_F_STRPOINTER

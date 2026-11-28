@@ -3,6 +3,7 @@ C @brief End-to-end 1958 IBM FORTRAN II test suite exercising CALL FS2*,
 C COMMON /FSR2CM/, unpacked A1 strings, all 4 serde pillars, and error
 C branches using arithmetic IF.
       COMMON /FSR2CM/ I2LAST, I2DBSL, I2JSHD, I2METD, I2RECD, I2ENMD
+      COMMON /TS2RCM/ IDSO, ISTO
       DIMENSION JTXT(16), JOUT(32), KEYK(4), INAM(4), IVAR(4), IWIR(16)
       DIMENSION IRNM(4), IF1N(2), IF2N(2), IURL(8), IQSC(16), IQHY(16)
       DIMENSION IDSO(2), ISTO(2)
@@ -25,10 +26,15 @@ C     Pillar 1: JSON parse, key get, serialize, release
    14 CALL FS2JSR(IHND, JOUT, 32, LOUT, IERR)
       IF (IERR) 900, 16, 900
    16 CALL FS2FRE(IHND, IERR)
-      IF (IERR) 900, 20, 900
+      IF (IERR) 900, 18, 900
+   18 CALL FS2JPR(JTXT, 0, IHND, IERR)
+      IF (IERR) 900, 900, 20
 C
 C     Pillar 3: Enum <-> A1 + negative branch
    20 INAM(1) = 69
+      CALL FS2ECR(INAM, 1, 99, IENM, IERR)
+      IF (IERR) 900, 900, 21
+   21 INAM(1) = 69
       INAM(2) = 50
       CALL FS2ECR(INAM, 2, 1, IENM, IERR)
       IF (IERR) 900, 22, 900
@@ -43,7 +49,9 @@ C     Pillar 3: Enum <-> A1 + negative branch
       IF (IERR) 900, 900, 30
 C
 C     Pillar 2: COMMON/SOA record <-> JSON
-   30 IRNM(1) = 116
+   30 CALL FS2RCR(IRNM, 0, 5, IMET, IREC, IERR)
+      IF (IERR) 900, 900, 31
+   31 IRNM(1) = 116
       IRNM(2) = 50
       CALL FS2RCR(IRNM, 2, 5, IMET, IREC, IERR)
       IF (IERR) 900, 32, 900
@@ -66,6 +74,9 @@ C
 C     Pillar 4: SQLite open, DDL, SOA bulk (IOP=6 => 2 rows), scalar &
 C     SOA hydration
    40 IURL(1) = 58
+      CALL FS2QEX(99, IDB, IURL, 1, IERR)
+      IF (IERR) 900, 900, 41
+   41 IURL(1) = 58
       IURL(2) = 109
       IURL(3) = 101
       IURL(4) = 109

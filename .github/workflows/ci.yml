@@ -51,7 +51,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DFORTRAN_SERDE_BUILD_TESTS=OFF \
             -DFORTRAN_SERDE_BUILD_EXAMPLES=OFF
-          cmake --build build --target cdd-c -j4 || true
+          cmake --build build --target cdd-c -j4
 
       - name: Check ISO C89 formatting (clang-format)
         run: |
@@ -174,6 +174,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
+          suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
             mingw-w64-x86_64-gcc
@@ -239,6 +240,7 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
+          suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
             mingw-w64-x86_64-gcc

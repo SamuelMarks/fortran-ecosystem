@@ -3,6 +3,9 @@
 !> DTOs + `ENUM, BIND(C)` (`camelCase` wire names + aliases) hydrated from
 !> SQLite and handed off zero-copy as `JSON_Value *` (`TYPE(C_PTR)`) ready for
 !> `fortran-rest-framework`.
+
+!> @module ex_f2003_dto_mod
+!> @brief Defines `BIND(C)` account tier enum and REST DTO layout.
 MODULE ex_f2003_dto_mod
   USE, INTRINSIC :: ISO_C_BINDING
   IMPLICIT NONE
@@ -10,16 +13,22 @@ MODULE ex_f2003_dto_mod
   !> @enum account_tier_e
   !> @brief `BIND(C)` customer tier enum for REST DTO serialization.
   ENUM, BIND(C)
+    !> @brief Free account tier (`0`).
     ENUMERATOR :: TIER_FREE = 0
+    !> @brief Pro plan account tier (`1`).
     ENUMERATOR :: TIER_PRO_PLAN = 1
+    !> @brief Enterprise account tier (`2`).
     ENUMERATOR :: TIER_ENTERPRISE = 2
   END ENUM
 
   !> @type account_dto_t
   !> @brief `TYPE, BIND(C)` REST DTO persisted in SQLite and returned as JSON.
   TYPE, BIND(C) :: account_dto_t
+    !> @brief Primary key account identifier.
     INTEGER(C_INT32_T) :: account_id
+    !> @brief Account tier enum code (`account_tier_e`).
     INTEGER(C_INT32_T) :: tier_code
+    !> @brief Provisioned storage quota in GiB.
     REAL(C_DOUBLE) :: quota_gb
   END TYPE account_dto_t
 END MODULE ex_f2003_dto_mod

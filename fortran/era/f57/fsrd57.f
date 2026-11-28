@@ -1,4 +1,5 @@
 C @file fsrd57.f
+C @module fsrd57
 C @brief FORTRAN (I) (1957 IBM 704) Idiomatic Function SDK (`IS1*`)
 C covering JSON DOM, DIMENSION+EQUIVALENCE record<->JSON, INTEGER enum
 C <->A1 string, and SQLite scalar/vector/record/SOA-record-array serde.
