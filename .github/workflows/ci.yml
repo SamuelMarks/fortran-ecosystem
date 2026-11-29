@@ -54,7 +54,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends jq python3 shellcheck yamllint curl ca-certificates
+          sudo apt-get install -y -qq --no-install-recommends jq python3 python3-yaml shellcheck yamllint curl ca-certificates
           act_dir="${RUNNER_TEMP}/actionlint-bin"
           mkdir -p "${act_dir}"
           act_url="https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash"
@@ -73,16 +73,23 @@ jobs:
           actionlint -color .github/workflows/*.yml
           yamllint -d "{extends: default, rules: {document-start: disable, line-length: disable, truthy: {check-keys: false}}}" \
             .github/workflows/ \
+            .pre-commit-config.yaml \
             cdd-fortran/.pre-commit-config.yaml \
             fortran-orm/.pre-commit-config.yaml \
             fortran-serde/.pre-commit-config.yaml \
             fortran-abstract-http/.pre-commit-config.yaml
 
+      - name: Verify root pre-commit task runner & unit tests
+        run: |
+          set -euo pipefail
+          python3 -B scripts/precommit_tasks.py hygiene
+          python3 -B scripts/precommit_tasks.py lint-repo
+          python3 -B scripts/precommit_tasks.py test-repo
+
       - name: Lint shell scripts across all subprojects (ShellCheck)
         run: |
           set -euo pipefail
           shellcheck --severity=warning -e SC2115 \
-            cdd-fortran/scripts/*.sh \
             fortran-orm/scripts/*.sh \
             fortran-serde/scripts/*.sh \
             fortran-abstract-http/scripts/*.sh

@@ -15,11 +15,20 @@ fi
 
 CDD_BIN="${FORTRAN_ORM_CDD_C_BIN:-}"
 if [ -z "$CDD_BIN" ]; then
-  if [ -x "$ROOT_DIR/../cdd-c/bin/cdd-c" ]; then
-    CDD_BIN="$ROOT_DIR/../cdd-c/bin/cdd-c"
-  elif command -v cdd-c >/dev/null 2>&1; then
+  for cand in \
+    "$ROOT_DIR/../cdd-c/bin/cdd-c" \
+    "$ROOT_DIR/../../cdd-c/bin/cdd-c" \
+    "$ROOT_DIR/build/bin/cdd-c" \
+    "$ROOT_DIR/build/_deps/cdd_c-build/bin/cdd-c"; do
+    if [ -x "$cand" ]; then
+      CDD_BIN="$cand"
+      break
+    fi
+  done
+  if [ -z "$CDD_BIN" ] && command -v cdd-c >/dev/null 2>&1; then
     CDD_BIN="$(command -v cdd-c)"
-  else
+  fi
+  if [ -z "$CDD_BIN" ]; then
     echo "Error: cdd-c binary not found (set FORTRAN_ORM_CDD_C_BIN or build ../cdd-c)" >&2
     exit 1
   fi

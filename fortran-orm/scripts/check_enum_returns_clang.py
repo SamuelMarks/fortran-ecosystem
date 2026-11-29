@@ -250,6 +250,17 @@ def collect_clang_args(idx):
     clang_args = ["-std=c90", "-x", "c", "-Iinclude", "-Isrc"]
     for sub in (
         "../c-orm/include",
+        "../../c-orm/include",
+        "../cdd-c/include",
+        "../../cdd-c/include",
+        "../cdd-c/src",
+        "../../cdd-c/src",
+        "../c-str-span/c_str_span",
+        "../../c-str-span/c_str_span",
+        "../c89stringutils/c89stringutils",
+        "../../c89stringutils/c89stringutils",
+        "../c-fs/include",
+        "../../c-fs/include",
         "build/_deps/c_orm-src/include",
         "build/_deps/c_orm-build/include",
         "build/_deps/cdd_c-src/include",

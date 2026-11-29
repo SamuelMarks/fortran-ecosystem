@@ -833,7 +833,15 @@ In Fortran 2003–2023 handlers called by `fortran-rest-framework`, wrap incomin
 
 ## 10. Quality Gates, FFI Zero-Drift Checks & Pre-Commit Matrix
 
-Run quality checks inside each subproject directory before committing:
+Install and run the monorepo-wide PyPI `pre-commit` hooks (covering monorepo hygiene, Build, Lint, and Test across all four subprojects):
+
+```sh
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
+On normal commits, per-subproject `build-*`, `lint-*`, and `test-*` hooks trigger automatically only for subprojects with modified files, while monorepo hygiene, lint, and runner tests always execute. You can also run quality checks inside each subproject directory before committing:
 
 | Verification Goal | `cdd-fortran` | `fortran-serde` | `fortran-abstract-http` | `fortran-orm` |
 | :--- | :--- | :--- | :--- | :--- |
@@ -845,8 +853,6 @@ Run quality checks inside each subproject directory before committing:
 | **Sanitizers / Bounds** | `-DENABLE_BOUNDS_CHECK=ON` | `-DFORTRAN_SERDE_ENABLE_ASAN=ON` | `-DFAH_USE_ASAN=ON` | `-DFORTRAN_ORM_ENABLE_ASAN=ON` |
 | **100% Test Coverage** | `cmake --build build-cov --target coverage` | `make coverage` | `make coverage` | `generate_undercovered.py --check --cov-dir build-cov` |
 | **Full Gate Pipeline** | `pre-commit run --all-files` + `docs` + `coverage` | `make check-all` | `make check-all` | `pre-commit run --all-files` + CTest + `gcovr` + ASan |
-
-> **Policy Note**: Never run `git push` automatically; each subproject ships its own `.pre-commit-config.yaml` (and `cdd-fortran/scripts/install_no_push_hook.sh`) for local enforcement.
 
 ---
 

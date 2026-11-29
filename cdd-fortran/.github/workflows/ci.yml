@@ -76,7 +76,9 @@ jobs:
 
       - name: Lint POSIX shell scripts (shellcheck)
         run: |
-          shellcheck scripts/*.sh
+          shopt -s nullglob
+          sh_files=(scripts/*.sh)
+          (( ${#sh_files[@]} == 0 )) || shellcheck "${sh_files[@]}"
 
       - name: Lint Python scripts (ruff & py_compile)
         run: |

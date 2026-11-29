@@ -212,7 +212,7 @@ class TestUpdateCoverageShields(unittest.TestCase):
 
 
 class TestPrecommitTasks(unittest.TestCase):
-    """Verify library `STOP` detection, manifest version checks, and `block-push` safety hook."""
+    """Verify library `STOP` detection and manifest version checks."""
 
     def test_library_stop_and_manifest_version_checks(self) -> None:
         """`STOP` in `src/` and mismatched manifest versions are flagged accurately."""
@@ -307,11 +307,6 @@ class TestPrecommitTasks(unittest.TestCase):
                 self.assertIn("-G", called_cmd)
                 self.assertIn("Ninja", called_cmd)
                 self.assertIn("-DENABLE_COVERAGE=ON", called_cmd)
-
-    def test_block_push_always_returns_nonzero(self) -> None:
-        """`block-push` unconditionally exits 1 to prevent accidental `git push`."""
-        with mock.patch("sys.stderr"):
-            self.assertEqual(precommit_tasks.main(["block-push"]), 1)
 
 
 if __name__ == "__main__":

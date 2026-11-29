@@ -214,15 +214,28 @@ All four subprojects enforce **100.0% documentation coverage**, **100.0% functio
 | **`fortran-abstract-http`** | **100.0%** (`Doxygen` + `tools/fah_doc_check.py`) | **100.0%** unified C89 + 12-era Fortran (`scripts/run-coverage.sh`, 14 CTest suites) | `-std=c89 -pedantic -Werror`, `clang-format`, `fah_dialect_lint.py`, `fah_f3_preproc.py`, `fah_lint.py`, `regen-ffi.sh` + `git diff`, ASan/UBSan + `FAH_TEST_OOM=1` | `(cd fortran-abstract-http && make check-all)` |
 | **`fortran-orm`** | **100.0%** (`Doxygen` + `check_fortran_docs.py` + `generate_undercovered.py --doc`) | **100.0%** C89 (`gcovr` fn/line/branch + OOM fault injection) + 12-era Fortran + 52 runnable examples (67–68 CTest targets) | `-std=c90 -pedantic -Werror`, `clang-format`, `cppcheck`, `check_enum_returns_clang.py`, `check_fortran_era_compliance.py`, `generate_bindings.sh --check`, ASan/UBSan, optional `f2c -A` | `(cd fortran-orm && pre-commit run --all-files)` + CTest + `generate_undercovered.py --check` |
 
+### Monorepo PyPI `pre-commit` Hooks
+
+Install and run the unified monorepo [pre-commit](https://pre-commit.com/) suite (Build, Test, Lint, 100% doc coverage, and FFI zero-drift across all four subprojects):
+
+```sh
+pip install pre-commit
+pre-commit install
+pre-commit run --all-files
+```
+
 ---
 
 ## Repository Layout
 
 ```text
 fortran-ecosystem/
+├── .pre-commit-config.yaml    # Unified monorepo PyPI pre-commit hooks (Build, Lint & Test)
 ├── README.md                  # Ecosystem overview, 12-standard matrix & quickstart (this file)
 ├── ARCHITECTURE.md            # Unified systems architecture, 12 Mermaid diagrams, 5-tier ABI & safety model
 ├── USAGE.md                   # Complete build, link, CLI, multi-era & cross-project usage handbook
+├── scripts/                   # Monorepo pre-commit automation runner (`precommit_tasks.py`)
+├── tests/                     # Unit tests for monorepo pre-commit automation (`test_precommit_tasks.py`)
 ├── cdd-fortran/               # Pure self-hosted Fortran 2023 JSON/Schema <-> UDT SDK, CLI & CST sync
 ├── fortran-serde/             # Universal 4-pillar JSON, Struct/Record, Enum & 5-dialect SQL Serde SDK
 ├── fortran-abstract-http/     # Multi-protocol HTTP/1.1-3, OAuth 2.0, WS, SSE & 6 Concurrency Modalities SDK

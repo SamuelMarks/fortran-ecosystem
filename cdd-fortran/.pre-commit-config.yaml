@@ -12,13 +12,11 @@
 #   5. Full `CTest` execution across all Fortran & Python test suites.
 #   6. Automatic calculation and add/update of `% doc coverage` and
 #      `% test coverage` shields in `README.md`.
-#   7. `pre-push` safety blocker preventing accidental `git push`.
 # ==============================================================================
 
 minimum_pre_commit_version: '3.2.0'
 default_install_hook_types:
   - pre-commit
-  - pre-push
 default_stages:
   - pre-commit
 fail_fast: false

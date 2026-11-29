@@ -212,6 +212,7 @@ CITATION.cff  text eol=lf
 .gitignore                               export-ignore
 .gitattributes                           export-ignore
 .editorconfig                            export-ignore
+.pre-commit-config.yaml                  export-ignore
 **/.github/                              export-ignore
 **/.gitignore                            export-ignore
 **/.gitattributes                        export-ignore
@@ -220,4 +221,3 @@ CITATION.cff  text eol=lf
 **/.cppcheck                             export-ignore
 **/.pre-commit-config.yaml               export-ignore
 **/TODO_PLAN.md                          export-ignore
-cdd-fortran/scripts/install_no_push_hook.sh export-ignore

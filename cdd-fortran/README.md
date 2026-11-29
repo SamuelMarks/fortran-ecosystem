@@ -61,7 +61,7 @@ This repository uses [pre-commit](https://pre-commit.com/) to auto-format and re
 
 ```bash
 pip install pre-commit
-pre-commit install --hook-type pre-commit --hook-type pre-push
+pre-commit install
 pre-commit run --all-files
 ```
 

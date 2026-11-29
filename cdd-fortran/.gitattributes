@@ -186,4 +186,3 @@ CITATION.cff   text eol=lf
 .gitattributes                 export-ignore
 .gitignore                     export-ignore
 TODO_PLAN.md                   export-ignore
-scripts/install_no_push_hook.sh export-ignore

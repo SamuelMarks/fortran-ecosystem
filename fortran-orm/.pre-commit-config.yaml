@@ -1,32 +1,85 @@
+# ==============================================================================
+# fortran-orm — pre-commit Configuration (https://pre-commit.com)
+#
+# Hermetic local PyPI `pre-commit` hooks (Build, Lint & Test).
+# ==============================================================================
+
+minimum_pre_commit_version: '3.2.0'
+default_install_hook_types:
+  - pre-commit
+default_stages:
+  - pre-commit
+fail_fast: false
+
 repos:
   - repo: local
     hooks:
+      - id: build
+        name: Build ISO C89, 12 Fortran eras, tests & 52 examples (-Werror)
+        entry: bash -euo pipefail -c 'GEN=""; command -v ninja >/dev/null 2>&1 && GEN="-G Ninja"; DEP=""; for d in ../c-orm ../../c-orm; do [ -f "$d/CMakeLists.txt" ] && DEP="-DFORTRAN_ORM_C_ORM_DIR=$(cd "$d" && pwd)" && break; done; if [ ! -f build/CMakeCache.txt ]; then cmake -S . -B build $GEN -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DFORTRAN_ORM_BUILD_TESTS=ON -DFORTRAN_ORM_BUILD_EXAMPLES=ON $DEP; fi; cmake --build build --parallel'
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
+
       - id: clang-format-check
         name: clang-format (ISO C89 headers, sources & tests)
         entry: clang-format --dry-run --Werror
         language: system
         files: \.(c|h)$
+        stages: [pre-commit]
+
+      - id: cppcheck
+        name: Cppcheck strict ISO C89 static analysis
+        entry: cppcheck --enable=warning,style,performance,portability --error-exitcode=1 --inline-suppr --suppress=missingIncludeSystem -Iinclude -Isrc include src
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
 
       - id: check-enum-returns
         name: libclang unified error-enum return & no-(void) check
-        entry: python3 scripts/check_enum_returns_clang.py
+        entry: python3 -B scripts/check_enum_returns_clang.py
         language: system
         pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
 
       - id: check-cdd-bindings-drift
         name: cdd-c Fortran FFI zero-drift check
         entry: bash scripts/generate_bindings.sh --check
         language: system
         pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
 
       - id: check-fortran-era-compliance
         name: 12-era Fortran historical dialect compliance check
-        entry: python3 scripts/check_fortran_era_compliance.py
+        entry: python3 -B scripts/check_fortran_era_compliance.py
         language: system
         pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
 
       - id: check-100pct-doc-coverage
-        name: 100% C89 Doxygen & Fortran documentation coverage check
-        entry: python3 scripts/generate_undercovered.py --doc
+        name: 100% C89 Doxygen, Fortran & Python documentation coverage check
+        entry: python3 -B scripts/generate_undercovered.py --doc
         language: system
         pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test
+        name: Run CTest suite (12 Fortran eras + 52 examples)
+        entry: ctest --test-dir build --output-on-failure -j4
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]

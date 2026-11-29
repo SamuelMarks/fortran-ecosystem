@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-commit task runner for CMake builds, static/doc linting, CTest execution, and push safety."""
+"""Pre-commit task runner for CMake builds, static/doc linting, and CTest execution."""
 
 from __future__ import annotations
 
@@ -344,20 +344,12 @@ def run_test(repo_root: pathlib.Path, build_dir: pathlib.Path) -> int:
     return 0
 
 
-def run_block_push() -> int:
-    """Reject `git push` unconditionally per cdd-fortran safety policy."""
-    print("ERROR: 'git push' is strictly prohibited in cdd-fortran.", file=sys.stderr)
-    return 1
-
-
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     """Parse CLI subcommand for `precommit_tasks.py`."""
-    parser = argparse.ArgumentParser(
-        description="Execute pre-commit hygiene, build, lint, test, or push-blocker hooks."
-    )
+    parser = argparse.ArgumentParser(description="Execute pre-commit hygiene, build, lint, or test hooks.")
     parser.add_argument(
         "task",
-        choices=("hygiene", "build", "lint", "test", "block-push"),
+        choices=("hygiene", "build", "lint", "test"),
         help="Task to execute.",
     )
     parser.add_argument(
@@ -378,9 +370,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     """Entry point for `precommit_tasks.py`."""
     args = parse_args(argv)
-    if args.task == "block-push":
-        return run_block_push()
-
     repo_root = args.root.resolve()
     if args.task == "hygiene":
         return run_hygiene(repo_root)

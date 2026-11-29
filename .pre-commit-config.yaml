@@ -1,0 +1,164 @@
+# ==============================================================================
+# fortran-ecosystem — Monorepo pre-commit Configuration (https://pre-commit.com)
+#
+# Hermetic local PyPI `pre-commit` hooks (zero network clones required):
+#   1. Monorepo hygiene (merge conflicts, case collisions, symlinks, executable
+#      shebangs, JSON/YAML syntax, git whitespace checks).
+#   2. Monorepo lint (Python ruff format/check + 100% AST doc audit, ShellCheck,
+#      yamllint, actionlint, root Markdown link/anchor/fence checks).
+#   3. Root pre-commit automation unit test suite.
+#   4. Per-subproject Build, Lint, and Test hooks across all 4 subprojects:
+#        - cdd-fortran (pure Fortran 2023 SDK + CLI, -Werror, Doxygen, CTest)
+#        - fortran-orm (ISO C89 + 12 Fortran eras + 52 examples, cppcheck,
+#                       clang-format, libclang AST, 100% docs, FFI drift, CTest)
+#        - fortran-serde (ISO C89 + 12 Fortran eras + 6 examples, cppcheck,
+#                         clang-format, no-panics, libclang AST, 100% docs, FFI)
+#        - fortran-abstract-http (ISO C89 + 12 Fortran eras + 14 CTest suites,
+#                                 clang-format, 12-era lint, F-III, 100% docs,
+#                                 no-panics, FFI drift)
+# ==============================================================================
+
+minimum_pre_commit_version: '3.2.0'
+default_install_hook_types:
+  - pre-commit
+default_stages:
+  - pre-commit
+fail_fast: false
+
+repos:
+  - repo: local
+    hooks:
+      - id: repo-hygiene
+        name: "Hygiene [monorepo]: conflicts, symlinks, shebangs, JSON/YAML & whitespace"
+        entry: python3 -B scripts/precommit_tasks.py hygiene
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lint-repo
+        name: "Lint [monorepo]: ruff, Python docs, ShellCheck, YAML, Actions & Markdown"
+        entry: python3 -B scripts/precommit_tasks.py lint-repo
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test-repo-scripts
+        name: "Test [monorepo]: pre-commit automation unit tests"
+        entry: python3 -B scripts/precommit_tasks.py test-repo
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: build-cdd-fortran
+        name: "Build [cdd-fortran]: SDK, CLI & tests (-std=f2023 -Werror)"
+        entry: python3 -B scripts/precommit_tasks.py build --project cdd-fortran
+        language: system
+        files: ^cdd-fortran/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lint-cdd-fortran
+        name: "Lint [cdd-fortran]: format, hygiene, ruff, ShellCheck & 100% docs"
+        entry: python3 -B scripts/precommit_tasks.py lint --project cdd-fortran
+        language: system
+        files: ^cdd-fortran/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test-cdd-fortran
+        name: "Test [cdd-fortran]: CTest suite"
+        entry: python3 -B scripts/precommit_tasks.py test --project cdd-fortran
+        language: system
+        files: ^cdd-fortran/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: build-fortran-orm
+        name: "Build [fortran-orm]: ISO C89, 12 Fortran eras, tests & 52 examples"
+        entry: python3 -B scripts/precommit_tasks.py build --project fortran-orm
+        language: system
+        files: ^fortran-orm/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lint-fortran-orm
+        name: "Lint [fortran-orm]: clang-format, cppcheck, libclang, 12-era, 100% docs & FFI"
+        entry: python3 -B scripts/precommit_tasks.py lint --project fortran-orm
+        language: system
+        files: ^fortran-orm/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test-fortran-orm
+        name: "Test [fortran-orm]: CTest suite (12 eras + 52 examples)"
+        entry: python3 -B scripts/precommit_tasks.py test --project fortran-orm
+        language: system
+        files: ^fortran-orm/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: build-fortran-serde
+        name: "Build [fortran-serde]: ISO C89, 12 Fortran eras, tests & examples"
+        entry: python3 -B scripts/precommit_tasks.py build --project fortran-serde
+        language: system
+        files: ^fortran-serde/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lint-fortran-serde
+        name: "Lint [fortran-serde]: clang-format, cppcheck, no-panics, libclang, 12-era, 100% docs & FFI"
+        entry: python3 -B scripts/precommit_tasks.py lint --project fortran-serde
+        language: system
+        files: ^fortran-serde/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test-fortran-serde
+        name: "Test [fortran-serde]: CTest suite (4 pillars + 12 eras + examples)"
+        entry: python3 -B scripts/precommit_tasks.py test --project fortran-serde
+        language: system
+        files: ^fortran-serde/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: build-fortran-abstract-http
+        name: "Build [fortran-abstract-http]: ISO C89, 12 Fortran eras & 14 test suites"
+        entry: python3 -B scripts/precommit_tasks.py build --project fortran-abstract-http
+        language: system
+        files: ^fortran-abstract-http/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: lint-fortran-abstract-http
+        name: "Lint [fortran-abstract-http]: clang-format, 12-era, F-III, 100% docs, no-panics & FFI"
+        entry: python3 -B scripts/precommit_tasks.py lint --project fortran-abstract-http
+        language: system
+        files: ^fortran-abstract-http/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]
+
+      - id: test-fortran-abstract-http
+        name: "Test [fortran-abstract-http]: CTest suite (14 suites across 12 eras)"
+        entry: python3 -B scripts/precommit_tasks.py test --project fortran-abstract-http
+        language: system
+        files: ^fortran-abstract-http/
+        pass_filenames: false
+        require_serial: true
+        stages: [pre-commit]

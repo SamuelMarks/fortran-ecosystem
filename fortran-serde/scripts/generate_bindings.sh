@@ -17,6 +17,7 @@ CDD_BIN="${FORTRAN_SERDE_CDD_C_BIN:-}"
 if [ -z "$CDD_BIN" ]; then
   for cand in \
     "$ROOT_DIR/../cdd-c/bin/cdd-c" \
+    "$ROOT_DIR/../../cdd-c/bin/cdd-c" \
     "$ROOT_DIR/build/bin/cdd-c" \
     "$ROOT_DIR/build/_deps/cdd_c-build/bin/cdd-c" \
     "$ROOT_DIR/build/cdd-c" \
