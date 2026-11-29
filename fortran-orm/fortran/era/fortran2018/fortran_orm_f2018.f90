@@ -224,16 +224,12 @@ CONTAINS
   PURE FUNCTION corm_f2018_is_contig(arr) RESULT(flag)
     REAL(REAL64), DIMENSION(..), INTENT(IN) :: arr
     LOGICAL :: flag
-    SELECT RANK (arr)
-    RANK (0)
+    SELECT CASE (RANK(arr))
+    CASE (0)
       flag = .TRUE.
-    RANK (1)
+    CASE (1, 2, 3)
       flag = IS_CONTIGUOUS(arr)
-    RANK (2)
-      flag = IS_CONTIGUOUS(arr)
-    RANK (3)
-      flag = IS_CONTIGUOUS(arr)
-    RANK DEFAULT
+    CASE DEFAULT
       flag = .FALSE.
     END SELECT
   END FUNCTION corm_f2018_is_contig

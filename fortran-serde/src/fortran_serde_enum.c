@@ -7,6 +7,7 @@
 /* clang-format off */
 #include "fortran_serde_internal.h"
 #include "fortran_serde_enum.h"
+#include "c_cdd/memory.h"
 #include <ctype.h>
 #include <string.h>
 /* clang-format on */
@@ -255,8 +256,15 @@ fortran_serde_enum_add_variant(fortran_serde_i32_t henum, const char *ident,
       fortran_serde_error_from_cdd((fortran_serde_i32_t)cdd_rc),
       fortran_serde_strdup(resolved, &cached));
   if (rc != FORTRAN_SERDE_OK) {
+    cdd_c_error_t cf1 = c_cdd_do_free(m->em.members[idx]);
+    cdd_c_error_t cf2 = c_cdd_do_free(m->em.serde_names[idx]);
+    m->em.members[idx] = NULL;
+    m->em.serde_names[idx] = NULL;
+    m->em.serde_skip[idx] = 0;
     m->em.size--;
-    return rc;
+    return fortran_serde_error_keep(
+        rc, fortran_serde_error_from_cdd(
+                (fortran_serde_i32_t)cdd_c_keep_err(cf1, cf2)));
   }
   m->values[idx] = int_val;
   m->wire_cache[idx] = cached;

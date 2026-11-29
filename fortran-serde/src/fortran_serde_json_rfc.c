@@ -655,7 +655,9 @@ fortran_serde_json_from_tensor_f64(const double *data,
   }
   if (cdd_rc == CDD_C_SUCCESS) {
     cdd_rc = cdd_json_object_set_value(obj_v->object_val, "shape", sh_v);
-    sh_v = NULL;
+    if (cdd_rc == CDD_C_SUCCESS) {
+      sh_v = NULL;
+    }
   }
   if (cdd_rc == CDD_C_SUCCESS) {
     cdd_rc = cdd_json_object_set_string(obj_v->object_val, "order", "F");
@@ -668,7 +670,9 @@ fortran_serde_json_from_tensor_f64(const double *data,
   }
   if (cdd_rc == CDD_C_SUCCESS) {
     cdd_rc = cdd_json_object_set_value(obj_v->object_val, "data", dt_v);
-    dt_v = NULL;
+    if (cdd_rc == CDD_C_SUCCESS) {
+      dt_v = NULL;
+    }
   }
   if (cdd_rc != CDD_C_SUCCESS) {
     cdd_c_error_t f1 = cdd_json_value_free(sh_v);

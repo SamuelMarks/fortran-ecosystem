@@ -40,7 +40,7 @@ cmake --build build-cov -j4
 ctest --test-dir build-cov --output-on-failure -j4
 
 echo "==> [2/3] Enforcing 100.0% C89 & 12-era Fortran function, line, and branch coverage..."
-python3 scripts/generate_undercovered.py --cov-dir build-cov --detail
+python3 scripts/generate_undercovered.py --check --cov-dir build-cov --detail
 
 GCOV_BIN="$(python3 -c 'import scripts.generate_undercovered as g; print(g.get_gcov_executable("build-cov"))')"
 GCOVR_EXTRA=()

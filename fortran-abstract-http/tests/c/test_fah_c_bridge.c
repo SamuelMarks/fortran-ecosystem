@@ -1027,6 +1027,8 @@ static void test_bridge_and_fortran_entries(int port) {
     ASSERT_TRUE(fah_coro_op(coro, 0, NULL) == FAH_OK);
     ASSERT_TRUE(fah_coro_op(coro, 2, &done) == FAH_OK && done == 1);
     ASSERT_TRUE(fah_coro_op(coro, 3, NULL) == FAH_OK);
+    ASSERT_TRUE(fah_coro_create(65536u, test_task_cb, 77, &coro) == FAH_OK);
+    ASSERT_TRUE(fah_coro_op(coro, 3, NULL) == FAH_OK);
 
     ASSERT_TRUE(fah_bus_create(&bus) == FAH_OK);
     ASSERT_TRUE(fah_actor_spawn(bus, "worker1", test_actor_cb, 10, &act) ==
