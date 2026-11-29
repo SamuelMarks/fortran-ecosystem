@@ -28,6 +28,10 @@ SUBPROJECTS = (
     "fortran-abstract-http",
 )
 ROOT_MARKDOWN_FILES = ("README.md", "ARCHITECTURE.md", "USAGE.md")
+README_CI_BADGE = (
+    "[![CI & Release](https://github.com/SamuelMarks/fortran-ecosystem/actions/workflows/ci.yml/badge.svg)]"
+    "(https://github.com/SamuelMarks/fortran-ecosystem/actions/workflows/ci.yml)"
+)
 NUL = chr(0)
 CONFLICT_MARKERS = ("<" * 7 + " ", "=" * 7, ">" * 7 + " ")
 
@@ -148,7 +152,7 @@ def check_markdown_docs(
     repo_root: pathlib.Path,
     files: tuple[str, ...] = ROOT_MARKDOWN_FILES,
 ) -> list[str]:
-    """Verify Markdown relative links, internal `#anchor` targets, and balanced code fences.
+    """Verify Markdown links, `#anchor` targets, required CI badge, and code fences.
 
     @param repo_root Repository root directory.
     @param files Tuple of Markdown filenames relative to `repo_root`.
@@ -159,7 +163,10 @@ def check_markdown_docs(
         fpath = repo_root / fname
         if not fpath.is_file():
             continue
-        lines = fpath.read_text(encoding="utf-8").splitlines()
+        text = fpath.read_text(encoding="utf-8")
+        if fname == "README.md" and README_CI_BADGE not in text:
+            errors.append("README.md: missing required CI & Release workflow badge")
+        lines = text.splitlines()
         slugs: set[str] = set()
         counts: dict[str, int] = {}
         in_code = False
@@ -291,7 +298,10 @@ def check_monorepo_hygiene(repo_root: pathlib.Path) -> list[str]:
             except Exception as exc:  # noqa: BLE001
                 errors.append(f"{rel}: invalid YAML ({exc})")
 
-    for diff_cmd in (["git", "diff", "--check"], ["git", "diff", "--cached", "--check"]):
+    for diff_cmd in (
+        ["git", "diff", "--check"],
+        ["git", "diff", "--cached", "--check"],
+    ):
         proc = subprocess.run(diff_cmd, cwd=str(repo_root), check=False, capture_output=True, text=True)
         if proc.returncode != 0:
             detail = (proc.stdout + "\n" + proc.stderr).strip()
@@ -359,7 +369,11 @@ def run_lint_repo(repo_root: pathlib.Path) -> int:
     py_files = sorted((repo_root / "scripts").glob("*.py")) + sorted((repo_root / "tests").glob("*.py"))
     with tempfile.TemporaryDirectory() as pyc_tmp:
         for idx, py_file in enumerate(py_files):
-            py_compile.compile(str(py_file), cfile=str(pathlib.Path(pyc_tmp) / f"chk_{idx}.pyc"), doraise=True)
+            py_compile.compile(
+                str(py_file),
+                cfile=str(pathlib.Path(pyc_tmp) / f"chk_{idx}.pyc"),
+                doraise=True,
+            )
 
     doc_gaps = check_python_docstrings(repo_root, py_files)
     if doc_gaps:
@@ -370,7 +384,18 @@ def run_lint_repo(repo_root: pathlib.Path) -> int:
     ruff_bin = shutil.which("ruff")
     if ruff_bin and py_files:
         py_args = [str(p) for p in py_files]
-        _run_checked([ruff_bin, "format", "--no-cache", "--check", "--line-length", "120", *py_args], repo_root)
+        _run_checked(
+            [
+                ruff_bin,
+                "format",
+                "--no-cache",
+                "--check",
+                "--line-length",
+                "120",
+                *py_args,
+            ],
+            repo_root,
+        )
         _run_checked(
             [
                 ruff_bin,
@@ -390,7 +415,16 @@ def run_lint_repo(repo_root: pathlib.Path) -> int:
     shellcheck_bin = shutil.which("shellcheck")
     sh_files = _collect_shell_scripts(repo_root)
     if shellcheck_bin and sh_files:
-        _run_checked([shellcheck_bin, "--severity=warning", "-e", "SC2115", *(str(p) for p in sh_files)], repo_root)
+        _run_checked(
+            [
+                shellcheck_bin,
+                "--severity=warning",
+                "-e",
+                "SC2115",
+                *(str(p) for p in sh_files),
+            ],
+            repo_root,
+        )
 
     yamllint_bin = shutil.which("yamllint")
     yaml_files = _collect_yaml_configs(repo_root)
@@ -428,7 +462,18 @@ def run_test_repo(repo_root: pathlib.Path) -> int:
     @return `0` when all root unit tests pass.
     """
     _run_checked(
-        [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-p", "test_*.py", "-v"],
+        [
+            sys.executable,
+            "-B",
+            "-m",
+            "unittest",
+            "discover",
+            "-s",
+            "tests",
+            "-p",
+            "test_*.py",
+            "-v",
+        ],
         repo_root,
     )
     return 0
@@ -477,7 +522,13 @@ def cmake_configure_args(
             if sib is not None:
                 cmd.append(f"-D{var_name}={sib}")
     elif project == "fortran-abstract-http":
-        cmd.extend(["-DCMAKE_BUILD_TYPE=RelWithDebInfo", "-DBUILD_TESTING=ON", "-DFAH_BUILD_TESTING=ON"])
+        cmd.extend(
+            [
+                "-DCMAKE_BUILD_TYPE=RelWithDebInfo",
+                "-DBUILD_TESTING=ON",
+                "-DFAH_BUILD_TESTING=ON",
+            ]
+        )
         c_http_dir = find_sibling_repo(monorepo_root, "c-abstract-http")
         if c_http_dir is not None:
             cmd.append(f"-DC_ABSTRACT_HTTP_SOURCE_DIR={c_http_dir}")
@@ -509,7 +560,10 @@ def ensure_project_configured(
             shutil.rmtree(build_dir / "CMakeFiles", ignore_errors=True)
             needs_configure = True
     if needs_configure:
-        _run_checked(cmake_configure_args(monorepo_root, project, build_dir), monorepo_root / project)
+        _run_checked(
+            cmake_configure_args(monorepo_root, project, build_dir),
+            monorepo_root / project,
+        )
 
 
 def run_project_build(
@@ -527,7 +581,14 @@ def run_project_build(
     project_dir = monorepo_root / project
     if project == "cdd-fortran":
         _run_checked(
-            [sys.executable, "-B", "scripts/precommit_tasks.py", "build", "--build-dir", str(build_dir)],
+            [
+                sys.executable,
+                "-B",
+                "scripts/precommit_tasks.py",
+                "build",
+                "--build-dir",
+                str(build_dir),
+            ],
             project_dir,
         )
         return 0
@@ -655,7 +716,16 @@ def _lint_fortran_abstract_http(monorepo_root: pathlib.Path, project_dir: pathli
     )
     _run_checked([cf_bin, "--dry-run", "--Werror", "--style=LLVM", *c_files], project_dir)
     _run_checked([sys.executable, "-B", "tools/fah_dialect_lint.py", "--check-all"], project_dir)
-    _run_checked([sys.executable, "-B", "tools/fah_f3_preproc.py", "--check", "src/legacy/fah_f60.f"], project_dir)
+    _run_checked(
+        [
+            sys.executable,
+            "-B",
+            "tools/fah_f3_preproc.py",
+            "--check",
+            "src/legacy/fah_f60.f",
+        ],
+        project_dir,
+    )
     (project_dir / "docs" / "doxygen").mkdir(parents=True, exist_ok=True)
     _run_checked([dox_bin, "Doxyfile"], project_dir)
     _run_checked([sys.executable, "-B", "tools/fah_doc_check.py", "--check-all"], project_dir)
@@ -687,7 +757,14 @@ def run_project_lint(
         _run_checked([sys.executable, "-B", "scripts/precommit_tasks.py", "hygiene"], project_dir)
         _run_checked([sys.executable, "-B", "scripts/format_code.py", "--check"], project_dir)
         _run_checked(
-            [sys.executable, "-B", "scripts/precommit_tasks.py", "lint", "--build-dir", str(build_dir)],
+            [
+                sys.executable,
+                "-B",
+                "scripts/precommit_tasks.py",
+                "lint",
+                "--build-dir",
+                str(build_dir),
+            ],
             project_dir,
         )
     elif project == "fortran-orm":
@@ -714,7 +791,14 @@ def run_project_test(
     project_dir = monorepo_root / project
     if project == "cdd-fortran":
         _run_checked(
-            [sys.executable, "-B", "scripts/precommit_tasks.py", "test", "--build-dir", str(build_dir)],
+            [
+                sys.executable,
+                "-B",
+                "scripts/precommit_tasks.py",
+                "test",
+                "--build-dir",
+                str(build_dir),
+            ],
             project_dir,
         )
         return 0

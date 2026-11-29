@@ -3,6 +3,7 @@
 # optional secondary toolchains (f2c, flang, lfortran), and ISO_Fortran_binding.h.
 
 include(CheckFortranCompilerFlag)
+include(CheckFortranSourceCompiles)
 include(CheckIncludeFile)
 
 # Optional secondary Fortran compilers on PATH
@@ -74,3 +75,20 @@ else()
   set(FORTRAN_ORM_F2018_FLAGS "")
   set(FORTRAN_ORM_F2023_FLAGS "")
 endif()
+
+# Probe Fortran 2023 intrinsic F_C_STRING availability (added in GCC 14+)
+set(_fo_saved_req_flags "${CMAKE_REQUIRED_FLAGS}")
+if(FORTRAN_ORM_COMPILER_HAS_STD_F2023)
+  set(CMAKE_REQUIRED_FLAGS "-std=f2023 -ffree-form")
+else()
+  set(CMAKE_REQUIRED_FLAGS "-ffree-form")
+endif()
+check_fortran_source_compiles("
+program probe_f_c_str
+  use, intrinsic :: iso_c_binding, only: f_c_string
+  character(len=8) :: s
+  s = f_c_string('ok', asis=.false.)
+  if (len_trim(s) < 0) stop 1
+end program probe_f_c_str
+" FORTRAN_ORM_HAS_F2023_F_C_STRING SRC_EXT f90)
+set(CMAKE_REQUIRED_FLAGS "${_fo_saved_req_flags}")

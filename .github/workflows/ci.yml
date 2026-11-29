@@ -727,7 +727,6 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
-          suppress-deprecation-warnings: msystem-mingw64
           update: true
           install: >-
             mingw-w64-x86_64-gcc
@@ -865,7 +864,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DBUILD_TESTING=ON \
             -DFAH_BUILD_TESTING=ON \
-            "${EXTRA_ARGS[@]}"
+            ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}
           cmake --build build -j
           ctest --test-dir build --output-on-failure
 
@@ -1017,10 +1016,14 @@ jobs:
           # 1. cdd-fortran (CLI + static SDK + .mod + HTML docs on linux-x86_64)
           (
             cd cdd-fortran
+            QUAD_FLAG=""
+            if gfortran -static-libquadmath -x f95 /dev/null -fsyntax-only >/dev/null 2>&1; then
+              QUAD_FLAG=" -static-libquadmath"
+            fi
             if [ "${OS_NAME}" = "linux" ]; then
-              LINK_FLAGS="-static-libgfortran -static-libquadmath -static-libgcc -Wl,-z,stack-size=67108864"
+              LINK_FLAGS="-static-libgfortran${QUAD_FLAG} -static-libgcc -Wl,-z,stack-size=67108864"
             else
-              LINK_FLAGS="-static-libgfortran -static-libquadmath -static-libgcc"
+              LINK_FLAGS="-static-libgfortran${QUAD_FLAG} -static-libgcc"
             fi
             cmake -S . -B build-rel -G Ninja \
               -DCMAKE_BUILD_TYPE=Release \

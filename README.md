@@ -4,6 +4,7 @@
 [![Core Stack](https://img.shields.io/badge/Core-ISO_C89_%2B_Modern_Fortran_2023-00599C)](ARCHITECTURE.md)
 [![Doc Coverage](https://img.shields.io/badge/doc_coverage-100.0%25-brightgreen)](#quality-gates--verification)
 [![Test Coverage](https://img.shields.io/badge/test_coverage-100.0%25_(fn%2C_line%2C_branch)-brightgreen)](#quality-gates--verification)
+[![CI & Release](https://github.com/SamuelMarks/fortran-ecosystem/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/fortran-ecosystem/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-blue)](#license)
 
 **`fortran-ecosystem`** is a unified monorepo of four production-grade, zero-panic, strongly-typed Fortran SDKs, code generators, and strict ISO C89 FFI bridges that bring **JSON/OpenAPI schema code generation & trivia-preserving CST sync**, **universal 4-pillar JSON/Struct/Enum/SQL serialization**, **HTTP/1.1–3, OAuth 2.0, WebSockets, SSE & async concurrency**, and **6-backend relational ORM & column-major scientific array persistence** to **all 12 historical and ISO specifications of FORTRAN / Fortran (`1957 IBM 704 FORTRAN I` through `ISO/IEC 1539-1:2023 Fortran 2023`)**.
@@ -254,7 +255,7 @@ fortran-ecosystem/
 - **`cdd-fortran`**:
   - [`cdd-fortran/README.md`](cdd-fortran/README.md) — Capabilities, 12-standard dialect matrix, CMake & `fpm` builds, CLI quickstart, and pre-commit hooks.
 - **`fortran-serde`**:
-  - [`fortran-serde/README.md`](fortran-serde/README.md) | [`ARCHITECTURE.md`](fortran-serde/ARCHITECTURE.md) | [`USAGE.md`](fortran-serde/USAGE.md) | [`UNDERCOVERED.md`](fortran-serde/UNDERCOVERED.md)
+  - [`fortran-serde/README.md`](fortran-serde/README.md) | [`ARCHITECTURE.md`](fortran-serde/ARCHITECTURE.md) | [`USAGE.md`](fortran-serde/USAGE.md)
   - [`docs/API_REFERENCE.md`](fortran-serde/docs/API_REFERENCE.md) | [`docs/STANDARDS_MATRIX.md`](fortran-serde/docs/STANDARDS_MATRIX.md) | [`docs/ENUM_AND_STRUCT_SERDE.md`](fortran-serde/docs/ENUM_AND_STRUCT_SERDE.md) | [`docs/SQL_SERDE.md`](fortran-serde/docs/SQL_SERDE.md) | [`docs/ERRORS.md`](fortran-serde/docs/ERRORS.md) | [`docs/MEMORY.md`](fortran-serde/docs/MEMORY.md)
 - **`fortran-abstract-http`**:
   - [`fortran-abstract-http/README.md`](fortran-abstract-http/README.md) | [`ARCHITECTURE.md`](fortran-abstract-http/ARCHITECTURE.md) | [`USAGE.md`](fortran-abstract-http/USAGE.md)

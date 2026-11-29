@@ -68,3 +68,11 @@ target_compile_options(fortran_serde_c PRIVATE ${FORTRAN_SERDE_C_STRICT_OPTIONS}
 target_link_libraries(fortran_serde_c
   PRIVATE c_cdd c-orm fortran_serde_instrumentation
 )
+if(FORTRAN_SERDE_HAS_CFI_HEADER)
+  if(CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES)
+    target_link_directories(fortran_serde_c PUBLIC ${CMAKE_Fortran_IMPLICIT_LINK_DIRECTORIES})
+  endif()
+  if(CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES)
+    target_link_libraries(fortran_serde_c PRIVATE ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
+  endif()
+endif()

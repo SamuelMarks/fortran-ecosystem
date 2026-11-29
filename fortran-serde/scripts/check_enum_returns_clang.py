@@ -218,8 +218,7 @@ def resolve_std_header_args(idx, base_args):
                 multiarch_dirs.append(ma)
 
     for res_dir in candidate_resource_dirs():
-        inc_dir = os.path.join(res_dir, "include")
-        trial = base_args + [f"-resource-dir={res_dir}", "-isystem", inc_dir]
+        trial = base_args + [f"-resource-dir={res_dir}"]
         if can_parse_std_headers(idx, trial):
             return trial
         for ma_dir in multiarch_dirs:

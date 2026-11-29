@@ -8,7 +8,11 @@
 !> (`orm_dataframe_f2023_t`), and nested Unit-of-Work sessions
 !> (`orm_session_f2023_t`).
 MODULE fortran_orm_f2023
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
   USE, INTRINSIC :: ISO_C_BINDING, ONLY : C_INT, C_INT32_T, F_C_STRING
+#else
+  USE, INTRINSIC :: ISO_C_BINDING, ONLY : C_INT, C_INT32_T, C_NULL_CHAR
+#endif
   USE, INTRINSIC :: ISO_FORTRAN_ENV, ONLY : INT32, INT64, REAL64
   USE fortran_orm_c, ONLY : fortran_orm_connect_cstr, fortran_orm_exec_cstr, &
                             fortran_orm_decimal, fortran_orm_pool_stats, &
@@ -111,7 +115,15 @@ CONTAINS
     keep_blanks = .FALSE.
     IF (PRESENT(asis)) keep_blanks = asis
     prev_rc = db%close()
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
     rc = fortran_orm_connect_cstr(F_C_STRING(url, ASIS=keep_blanks), db%ptr)
+#else
+    IF (keep_blanks) THEN
+      rc = fortran_orm_connect_cstr(url // C_NULL_CHAR, db%ptr)
+    ELSE
+      rc = fortran_orm_connect_cstr(TRIM(url) // C_NULL_CHAR, db%ptr)
+    END IF
+#endif
   END FUNCTION corm_f2023_open
 
   !> @brief Executes SQL on `db` using Fortran 2023 `F_C_STRING`.
@@ -127,7 +139,15 @@ CONTAINS
     LOGICAL :: keep_blanks
     keep_blanks = .FALSE.
     IF (PRESENT(asis)) keep_blanks = asis
+#if defined(FORTRAN_ORM_HAS_F2023_F_C_STRING)
     rc = fortran_orm_exec_cstr(db%ptr, F_C_STRING(sql, ASIS=keep_blanks))
+#else
+    IF (keep_blanks) THEN
+      rc = fortran_orm_exec_cstr(db%ptr, sql // C_NULL_CHAR)
+    ELSE
+      rc = fortran_orm_exec_cstr(db%ptr, TRIM(sql) // C_NULL_CHAR)
+    END IF
+#endif
   END FUNCTION corm_f2023_exec
 
   !> @brief Exact 38-digit base-10 decimal addition returning allocatable text.

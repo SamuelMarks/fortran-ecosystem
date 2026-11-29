@@ -1114,6 +1114,30 @@ TEST test_oom_fault_injection_sweep(void) {
           break;
         }
       }
+      {
+        fortran_orm_u32_t wlen =
+            (fortran_orm_u32_t)(4096u - 8u -
+                                ((sizeof(c_orm_ast_operator_t) + 7u) &
+                                 ~((size_t)7u)) -
+                                1u);
+        for (k = 1; k <= 12; k++) {
+          fortran_orm_ast_t *ast = NULL;
+          fortran_orm_error_t rc;
+          ASSERT_EQ(FORTRAN_ORM_OK, set_oom_at(k));
+          rc = fortran_orm_ast_select("items", 5u, "*", 1u, &ast);
+          if (rc == FORTRAN_ORM_OK) {
+            rc = fortran_orm_ast_where_str(ast, "tag", 3u, "=", 1u, pad4088,
+                                           wlen);
+          }
+          ASSERT_EQ(FORTRAN_ORM_OK, set_oom_at(0));
+          if (ast) {
+            ASSERT_EQ(FORTRAN_ORM_OK, fortran_orm_ast_free(ast));
+          }
+          if (rc == FORTRAN_ORM_OK) {
+            break;
+          }
+        }
+      }
       for (k = 1; k <= 25; k++) {
         fortran_orm_ast_t *ast = NULL;
         fortran_orm_error_t rc;

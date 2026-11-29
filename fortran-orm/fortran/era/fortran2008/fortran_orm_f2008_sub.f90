@@ -77,10 +77,12 @@ CONTAINS
   MODULE PROCEDURE corm_f2008_insert_vec_f64
     BLOCK
       INTEGER(C_INT32_T) :: n_elems
-      INTEGER(C_SIZE_T) :: byte_check
+      INTEGER(C_SIZE_T) :: elem_bytes
+      REAL(REAL64) :: sample_elem
+      sample_elem = 0.0_REAL64
       n_elems = INT(SIZE(vec, 1), C_INT32_T)
-      byte_check = C_SIZEOF(vec)
-      IF (n_elems <= 0_C_INT32_T .OR. byte_check == 0_C_SIZE_T) THEN
+      elem_bytes = C_SIZEOF(sample_elem)
+      IF (n_elems <= 0_C_INT32_T .OR. elem_bytes == 0_C_SIZE_T) THEN
         rc = fortran_orm_insert_vec_f64(db%ptr, sql, &
                                         INT(LEN(sql), C_INT32_T), &
                                         C_NULL_PTR, 0_C_INT32_T)

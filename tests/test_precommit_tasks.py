@@ -144,11 +144,18 @@ class TestPrecommitTasksHelpers(unittest.TestCase):
                 "unclosed\n",
                 encoding="utf-8",
             )
-            errs = precommit_tasks.check_markdown_docs(root, ("README.md", "ABSENT.md"))
-            self.assertEqual(len(errs), 3)
+            errs = precommit_tasks.check_markdown_docs(root, ("README.md", "exists.md", "ABSENT.md"))
+            self.assertEqual(len(errs), 4)
+            self.assertTrue(any("missing required CI & Release workflow badge" in e for e in errs))
             self.assertTrue(any("unclosed fenced code block" in e for e in errs))
             self.assertTrue(any("broken anchor #nope" in e for e in errs))
             self.assertTrue(any("missing path missing.md" in e for e in errs))
+
+            (root / "README.md").write_text(f"# Title\n\n{precommit_tasks.README_CI_BADGE}\n", encoding="utf-8")
+            self.assertEqual(
+                precommit_tasks.check_markdown_docs(root, ("README.md", "exists.md")),
+                [],
+            )
 
     def test_check_python_docstrings_clean_and_gaps(self) -> None:
         """`check_python_docstrings` accepts 100% documented modules and reports every gap type.
@@ -244,7 +251,11 @@ class TestHygieneAndRepoLint(unittest.TestCase):
 
             ok_diff = subprocess.CompletedProcess(["git", "diff", "--check"], 0, "", "")
             with (
-                mock.patch.object(precommit_tasks, "git_tracked_files", return_value=["good.json", "good.yml"]),
+                mock.patch.object(
+                    precommit_tasks,
+                    "git_tracked_files",
+                    return_value=["good.json", "good.yml"],
+                ),
                 mock.patch("subprocess.run", return_value=ok_diff),
             ):
                 self.assertEqual(precommit_tasks.check_monorepo_hygiene(root), [])
@@ -285,7 +296,7 @@ class TestHygieneAndRepoLint(unittest.TestCase):
             (root / ".github" / "workflows" / "ci.yml").write_text("name: CI\n", encoding="utf-8")
             (root / "scripts" / "tool.sh").write_text("#!/bin/sh\necho ok\n", encoding="utf-8")
             (root / "scripts" / "ok.py").write_text('"""\n@file ok.py\n@module ok\n@brief Ok.\n"""\n', encoding="utf-8")
-            (root / "README.md").write_text("# Ok\n", encoding="utf-8")
+            (root / "README.md").write_text(f"# Ok\n\n{precommit_tasks.README_CI_BADGE}\n", encoding="utf-8")
             empty_root = root / "empty"
             empty_root.mkdir()
             self.assertEqual(precommit_tasks._collect_yaml_configs(empty_root), [])
@@ -341,7 +352,15 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
             base = pathlib.Path(tmp)
             mono = base / "mono"
             mono.mkdir()
-            for dep in ("c-orm", "cdd-c", "c-abstract-http", "c-fs", "c89stringutils", "c-str-span", "greatest"):
+            for dep in (
+                "c-orm",
+                "cdd-c",
+                "c-abstract-http",
+                "c-fs",
+                "c89stringutils",
+                "c-str-span",
+                "greatest",
+            ):
                 (base / dep).mkdir()
                 (base / dep / "CMakeLists.txt").write_text("", encoding="utf-8")
 
@@ -357,7 +376,9 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
                 self.assertTrue(any(a.startswith("-DFETCHCONTENT_SOURCE_DIR_CFS=") for a in serde_cmd))
 
                 http_cmd = precommit_tasks.cmake_configure_args(
-                    mono, "fortran-abstract-http", mono / "fortran-abstract-http" / "build"
+                    mono,
+                    "fortran-abstract-http",
+                    mono / "fortran-abstract-http" / "build",
                 )
                 self.assertTrue(any(a.startswith("-DC_ABSTRACT_HTTP_SOURCE_DIR=") for a in http_cmd))
 
@@ -367,7 +388,10 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
             # Also verify no-ninja and no-sibling fallback branches.
             empty_mono = base / "isolated" / "mono"
             empty_mono.mkdir(parents=True)
-            with mock.patch("shutil.which", side_effect=lambda name: "/usr/bin/cmake" if name == "cmake" else None):
+            with mock.patch(
+                "shutil.which",
+                side_effect=lambda name: "/usr/bin/cmake" if name == "cmake" else None,
+            ):
                 orm_plain = precommit_tasks.cmake_configure_args(empty_mono, "fortran-orm", empty_mono / "b")
                 self.assertNotIn("-G", orm_plain)
                 serde_plain = precommit_tasks.cmake_configure_args(empty_mono, "fortran-serde", empty_mono / "b")
@@ -424,9 +448,18 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
                 mock.patch.object(precommit_tasks, "_run_checked") as run_mock,
             ):
                 # cdd-fortran build, lint, test
-                self.assertEqual(precommit_tasks.run_project_build(mono, "cdd-fortran", mono / "cdd-fortran" / "b"), 0)
-                self.assertEqual(precommit_tasks.run_project_lint(mono, "cdd-fortran", mono / "cdd-fortran" / "b"), 0)
-                self.assertEqual(precommit_tasks.run_project_test(mono, "cdd-fortran", mono / "cdd-fortran" / "b"), 0)
+                self.assertEqual(
+                    precommit_tasks.run_project_build(mono, "cdd-fortran", mono / "cdd-fortran" / "b"),
+                    0,
+                )
+                self.assertEqual(
+                    precommit_tasks.run_project_lint(mono, "cdd-fortran", mono / "cdd-fortran" / "b"),
+                    0,
+                )
+                self.assertEqual(
+                    precommit_tasks.run_project_test(mono, "cdd-fortran", mono / "cdd-fortran" / "b"),
+                    0,
+                )
 
                 # fortran-orm build, lint (with & without cdd-c), test (uncached -> auto-builds)
                 orm_b = mono / "fortran-orm" / "build"
@@ -445,8 +478,14 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
                 http_b = mono / "fortran-abstract-http" / "build"
                 http_b.mkdir(parents=True)
                 (http_b / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Ninja\n", encoding="utf-8")
-                self.assertEqual(precommit_tasks.run_project_lint(mono, "fortran-abstract-http", http_b), 0)
-                self.assertEqual(precommit_tasks.run_project_test(mono, "fortran-abstract-http", http_b), 0)
+                self.assertEqual(
+                    precommit_tasks.run_project_lint(mono, "fortran-abstract-http", http_b),
+                    0,
+                )
+                self.assertEqual(
+                    precommit_tasks.run_project_test(mono, "fortran-abstract-http", http_b),
+                    0,
+                )
 
                 # Skip branches when cdd-c is absent
                 with (
@@ -454,8 +493,14 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
                     mock.patch("sys.stdout", new_callable=io.StringIO) as out_io,
                 ):
                     self.assertEqual(precommit_tasks.run_project_lint(mono, "fortran-orm", orm_b), 0)
-                    self.assertEqual(precommit_tasks.run_project_lint(mono, "fortran-serde", serde_b), 0)
-                    self.assertEqual(precommit_tasks.run_project_lint(mono, "fortran-abstract-http", http_b), 0)
+                    self.assertEqual(
+                        precommit_tasks.run_project_lint(mono, "fortran-serde", serde_b),
+                        0,
+                    )
+                    self.assertEqual(
+                        precommit_tasks.run_project_lint(mono, "fortran-abstract-http", http_b),
+                        0,
+                    )
                     self.assertIn("[SKIP] fortran-orm", out_io.getvalue())
                     self.assertIn("[SKIP] fortran-serde", out_io.getvalue())
                     self.assertIn("[SKIP] fortran-abstract-http", out_io.getvalue())
@@ -491,7 +536,10 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
         with mock.patch.object(precommit_tasks, "run_project_lint", return_value=0):
             self.assertEqual(precommit_tasks.main(["lint", "--project", "fortran-orm"]), 0)
         with mock.patch.object(precommit_tasks, "run_project_test", return_value=0):
-            self.assertEqual(precommit_tasks.main(["test", "--project", "fortran-serde", "--build-dir", "/tmp/b"]), 0)
+            self.assertEqual(
+                precommit_tasks.main(["test", "--project", "fortran-serde", "--build-dir", "/tmp/b"]),
+                0,
+            )
 
         with (
             mock.patch.object(precommit_tasks, "run_project_build", side_effect=RuntimeError("boom")),
@@ -507,7 +555,10 @@ class TestProjectBuildLintTestAndCli(unittest.TestCase):
             mock.patch("subprocess.run"),
         ):
             with self.assertRaises(SystemExit) as ctx:
-                runpy.run_path(str(MONOREPO_ROOT / "scripts" / "precommit_tasks.py"), run_name="__main__")
+                runpy.run_path(
+                    str(MONOREPO_ROOT / "scripts" / "precommit_tasks.py"),
+                    run_name="__main__",
+                )
             self.assertEqual(ctx.exception.code, 0)
 
 

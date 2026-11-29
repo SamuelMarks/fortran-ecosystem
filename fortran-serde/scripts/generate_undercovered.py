@@ -27,7 +27,7 @@ FORTRAN_NONBRANCH_PATTERN = (
     r"ALLOCATE\s*\(|"
     r"IF\s*\(\s*ALLOCATED\s*\([^)]+\)\s*\)\s*DEALLOCATE|"
     r"IF\s*\(\s*PRESENT\s*\(table_name\)\s*\)\s*tname\s*=|"
-    r"cstr\s*=\s*F_C_STRING\b|"
+    r"cstr\s*=\s*(?:F_C_STRING\b|fstr\b|TRIM\s*\(fstr\))|"
     r"out_(?:str|ddl|sql)\s*=\s*buf\b|"
     r"rc\s*=\s*(?:cfi_|emeta%|jdoc%|meta%)|"
     r"(?:struct_slice|smeta%handle|out_rows)\b|"
@@ -352,9 +352,10 @@ def collect_fortran_coverage(root, cov_dir, report_detail=False):
         if "--gcov-ignore-errors" in help_out:
             cmd.append("--gcov-ignore-errors=all")
         cmd.append("--gcov-ignore-parse-errors=all")
-        if "--include-internal-functions" in help_out:
+        has_exclude_fn = bool(re.search(r"(?<!\S)--exclude-function(?!-)", help_out))
+        if has_exclude_fn and "--include-internal-functions" in help_out:
             cmd.append("--include-internal-functions")
-        if "--exclude-function" in help_out:
+        if has_exclude_fn:
             cmd.extend(["--exclude-function", r"/.*__(copy|vtab|final)_.*"])
         if "--exclude-function-lines" in help_out:
             cmd.append("--exclude-function-lines")

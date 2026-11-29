@@ -65,8 +65,11 @@ if find build-cov/fortran -name "*.gcno" 2>/dev/null | grep -q .; then
   FGCOV_BIN="$(python3 -c 'import scripts.generate_undercovered as g; print(g.get_fortran_gcov_executable("build-cov"))')"
   F_NONBR="$(python3 -c 'import scripts.generate_undercovered as g; print(g.FORTRAN_NONBRANCH_PATTERN)')"
   FGCOVR_EXTRA=()
-  if gcovr --help 2>&1 | grep -q -- "--include-internal-functions"; then
-    FGCOVR_EXTRA+=("--include-internal-functions")
+  if gcovr --help 2>&1 | grep -Eq -- '(^|[[:space:]])--exclude-function([[:space:]=]|$)'; then
+    if gcovr --help 2>&1 | grep -q -- "--include-internal-functions"; then
+      FGCOVR_EXTRA+=("--include-internal-functions")
+    fi
+    FGCOVR_EXTRA+=("--exclude-function" '/.*__(copy|vtab|final)_.*')
   fi
   if gcovr --help 2>&1 | grep -q -- "--exclude-function-lines"; then
     FGCOVR_EXTRA+=("--exclude-function-lines")
@@ -77,7 +80,6 @@ if find build-cov/fortran -name "*.gcno" 2>/dev/null | grep -q .; then
     ${GCOVR_EXTRA[@]+"${GCOVR_EXTRA[@]}"} \
     ${FGCOVR_EXTRA[@]+"${FGCOVR_EXTRA[@]}"} \
     --gcov-ignore-parse-errors=all \
-    --exclude-function '/.*__(copy|vtab|final)_.*' \
     --exclude-lines-by-pattern '^\s*END\s+MODULE\b' \
     --exclude-unreachable-branches \
     --exclude-throw-branches \

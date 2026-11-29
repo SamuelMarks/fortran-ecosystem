@@ -276,6 +276,10 @@ fortran_orm_add_mod_lib(fortran_orm_f2018 f2018 "${FORTRAN_ORM_F2018_FLAGS}" for
 target_link_libraries(fortran_orm_f2018 PUBLIC fortran_orm_f2003)
 
 fortran_orm_add_mod_lib(fortran_orm_f2023 f2023 "${FORTRAN_ORM_F2023_FLAGS}" fortran/era/fortran2023/fortran_orm_f2023.f90)
+set_target_properties(fortran_orm_f2023 PROPERTIES Fortran_PREPROCESS ON)
+if(FORTRAN_ORM_HAS_F2023_F_C_STRING)
+  target_compile_definitions(fortran_orm_f2023 PRIVATE FORTRAN_ORM_HAS_F2023_F_C_STRING=1)
+endif()
 target_link_libraries(fortran_orm_f2023 PUBLIC fortran_orm_f2018)
 
 fortran_orm_add_mod_lib(fortran_orm_mod umbrella "${FORTRAN_ORM_F2023_FLAGS}" fortran/fortran_orm.f90)

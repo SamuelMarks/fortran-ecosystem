@@ -141,7 +141,7 @@ def parse_free_doc_and_units(filepath, lines):
             pending_doc.append(stripped.lstrip("!>").strip())
             i += 1
             continue
-        if stripped == "":
+        if stripped == "" or stripped.startswith("#"):
             i += 1
             continue
 
